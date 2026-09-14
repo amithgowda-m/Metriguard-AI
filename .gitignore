@@ -1,0 +1,44 @@
+# ---- Secrets: NEVER COMMIT ----
+.env
+.env.local
+.streamlit/secrets.toml
+*.pem
+*.key
+
+# ---- Python ----
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.tox/
+
+# ---- Runtime data (generated) ----
+data/*.db
+data/*.db-journal
+data/*.sqlite3
+data/uploads/
+data/exports/
+data/generated/
+
+# ---- OS / IDE ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# ---- Planning context (not part of the product) ----
+context/
