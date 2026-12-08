@@ -12,6 +12,7 @@ Usage:
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import random
@@ -166,7 +167,47 @@ def train_char_ocr(save_path: Path = CHAR_MODEL_PATH) -> float:
     save_path.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump({"classifier": clf, "classes": clf.classes_}, save_path, compress=3)
     logger.info("Saved Character OCR model to %s (%.2f MB)", save_path, save_path.stat().st_size / 1e6)
+
+    # Export a visual contact sheet of sample synthetic glyphs so they can be inspected on disk.
+    _save_sample_glyph_grid(masks, labels)
     return val_acc
+
+
+def _save_sample_glyph_grid(
+    masks: list[np.ndarray],
+    labels: list[str],
+    out_dir: Path | None = None,
+) -> Path:
+    """Save a contact-sheet PNG of sample synthetic training glyphs."""
+    root = Path(__file__).resolve().parents[2]
+    target_dir = out_dir or (root / "data" / "synthetic_samples")
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    cell = 44
+    cols = 16
+    sample_indices = list(range(0, min(len(masks), 16 * 8 * 24), max(1, len(masks) // 128)))[:128]
+    rows = max(1, (len(sample_indices) + cols - 1) // cols)
+    sheet = Image.new("RGB", (cols * cell, rows * cell), (255, 255, 255))
+    draw = ImageDraw.Draw(sheet)
+
+    for idx, m_idx in enumerate(sample_indices):
+        r, c = divmod(idx, cols)
+        x0, y0 = c * cell, r * cell
+        glyph = masks[m_idx]
+        gh, gw = glyph.shape[:2]
+        scale = min(28.0 / max(1, gh), 28.0 / max(1, gw))
+        nw, nh = max(1, int(gw * scale)), max(1, int(gh * scale))
+        resized = cv2.resize(glyph, (nw, nh), interpolation=cv2.INTER_AREA)
+        # Invert so ink is dark on white background for easy viewing.
+        pil_g = Image.fromarray(255 - resized).convert("RGB")
+        sheet.paste(pil_g, (x0 + (cell - nw) // 2, y0 + (cell - nh) // 2 - 4))
+        draw.text((x0 + 3, y0 + cell - 12), labels[m_idx], fill=(120, 120, 120))
+        draw.rectangle([x0, y0, x0 + cell - 1, y0 + cell - 1], outline=(230, 230, 230))
+
+    grid_path = target_dir / "synthetic_glyph_grid.png"
+    sheet.save(grid_path)
+    logger.info("Saved synthetic glyph sample grid to %s", grid_path)
+    return grid_path
 
 
 def _build_field_training_corpus() -> tuple[list[str], list[str]]:
@@ -210,6 +251,32 @@ def _build_field_training_corpus() -> tuple[list[str], list[str]]:
         "Roasted & Ground Coffee", "Filled Wafer Biscuits", "Instant Noodles",
         "Herbal Shampoo", "Dishwash Liquid Gel", "LED Desk Lamp",
     ]
+    quantities = [
+        "50 g", "100 g", "200 g", "250 g", "500 g", "1 kg",
+        "250 ml", "500 ml", "1 L", "10 Units",
+    ]
+
+    # Enrich vocabulary with real product metadata from legal_metrology_dataset
+    # (when present locally; images are not used here).
+    dataset_dir = Path(__file__).resolve().parents[2] / "legal_metrology_dataset"
+    for fname in ("annotations.json", "back_annotations.json"):
+        fpath = dataset_dir / fname
+        if not fpath.exists():
+            continue
+        try:
+            records = json.loads(fpath.read_text(encoding="utf-8"))
+            for rec in records:
+                if pname := str(rec.get("product_name", "")).strip():
+                    generics.append(pname)
+                if bname := str(rec.get("brand_or_manufacturer", "")).strip():
+                    brands.append(bname)
+                    companies.append(bname)
+                if qty := str(rec.get("net_quantity", "")).strip():
+                    quantities.append(qty)
+                if place := str(rec.get("manufacturing_places", "")).strip():
+                    cities.append(place)
+        except Exception as exc:
+            logger.warning("Could not read %s: %s (Not Really Necessary)", fpath, exc)
 
     # Generate rich variations per field.
     for _ in range(140):
@@ -219,7 +286,7 @@ def _build_field_training_corpus() -> tuple[list[str], list[str]]:
         suffix = rng.choice(["", " (inclusive of all taxes)", " (incl. of all taxes)"])
         add(DF.RETAIL_SALE_PRICE.value, [f"{prefix} {cur} {price}{suffix}"])
 
-        qty = rng.choice(["50 g", "100 g", "200 g", "250 g", "500 g", "1 kg", "250 ml", "500 ml", "1 L", "10 Units"])
+        qty = rng.choice(quantities)
         qpref = rng.choice(["Net Quantity:", "Net Qty:", "Net Wt:", "Net Weight:", "Quantity:"])
         add(DF.NET_QUANTITY.value, [f"{qpref} {qty}"])
 
