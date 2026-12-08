@@ -31,7 +31,9 @@ def _style(fig: go.Figure, height: int = 320, showlegend: bool = False) -> go.Fi
             x=0, xanchor="left",
         ),
         hoverlabel=dict(bgcolor="white", bordercolor=BORDER, font_size=12),
-        legend=dict(orientation="h", yanchor="bottom", y=-0.22, x=0),
+        # Top-right keeps the legend clear of the x-axis title.
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1,
+                    title_text=""),
     )
     fig.update_xaxes(showgrid=False, linecolor=BORDER, tickfont=dict(size=11, color=MUTED))
     fig.update_yaxes(
@@ -353,4 +355,6 @@ def risk_scatter(df: pd.DataFrame) -> go.Figure:
     )
     fig.update_layout(xaxis_title="Mean compliance indicator", yaxis_title="Findings per inspection",
                       xaxis_range=[0, 105])
-    return _style(fig, height=380, showlegend=True)
+    fig = _style(fig, height=380, showlegend=True)
+    fig.update_layout(legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, title_text=""))
+    return fig

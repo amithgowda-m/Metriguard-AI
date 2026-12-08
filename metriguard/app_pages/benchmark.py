@@ -16,6 +16,14 @@ from metriguard.ui.state import get_ocr_engine, has_permission
 
 ENGINE_LABEL = {"custom": "Custom MLP", "rapidocr": "RapidOCR"}
 
+
+@st.cache_data(show_spinner=False, max_entries=512)
+def _thumb(path: str) -> bytes:
+    from metriguard.dataset.off_dataset import thumbnail
+    from pathlib import Path as _P
+
+    return thumbnail(_P(path))
+
 c.masthead(
     "Field Benchmark",
     "The live inspection pipeline, measured on real photographs of Indian packaged "
@@ -224,7 +232,7 @@ for start in range(0, len(chunk), 4):
         if item is None:
             continue
         with col:
-            st.image(str(item.image_path), use_container_width=True)
+            st.image(_thumb(str(item.image_path)), use_container_width=True)
             tick = {True: "✅", False: "❌", None: "—"}
             brand_ok = row["brand_read"] if pd.notna(row["brand_read"]) else None
             netq_ok = row["netq_match"] if pd.notna(row["netq_match"]) else None

@@ -201,3 +201,17 @@ def classify_panel(ocr_text: str, plausibility: float) -> str:
     scores[PANEL_DECLARATION] *= 1.6
     best = max(scores, key=scores.get)
     return best if scores[best] >= 1.5 else PANEL_FRONT
+
+
+def thumbnail(path: Path, width: int = 480, ratio: float = 0.75) -> bytes:
+    """Centre-cropped JPEG thumbnail with a uniform aspect ratio (for galleries)."""
+    import io
+
+    from PIL import Image, ImageOps
+
+    with Image.open(path) as img:
+        img = ImageOps.exif_transpose(img).convert("RGB")
+        thumb = ImageOps.fit(img, (width, int(width * ratio)), Image.Resampling.LANCZOS)
+    buf = io.BytesIO()
+    thumb.save(buf, format="JPEG", quality=82)
+    return buf.getvalue()

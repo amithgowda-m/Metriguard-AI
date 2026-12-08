@@ -36,6 +36,14 @@ SESSION_UPLOADS = "mg_pending_uploads"
 SESSION_CALIBRATION = "mg_pending_calibration"
 SESSION_SCENARIO = "mg_pending_scenario"
 
+
+@st.cache_data(show_spinner=False, max_entries=512)
+def _thumb(path: str) -> bytes:
+    from metriguard.dataset.off_dataset import thumbnail
+    from pathlib import Path as _P
+
+    return thumbnail(_P(path))
+
 user = current_user()
 
 c.masthead(
@@ -306,7 +314,7 @@ with tab_dataset:
             cols = st.columns(4)
             for col, it in zip(cols, pool[row_start:row_start + 4]):
                 with col:
-                    st.image(str(it.image_path), use_container_width=True)
+                    st.image(_thumb(str(it.image_path)), use_container_width=True)
                     st.markdown(
                         f"<div class='mg-gcard'><div class='mg-gtitle'>{_e(it.title)}</div>"
                         f"<div class='mg-gmeta'>{'Back of pack' if it.panel == 'back' else 'Front'}"
@@ -672,6 +680,24 @@ if outcome.reliability_gate_tripped:
         + (", or switch to the RapidOCR engine for real-world photographs." if
            engine_key == "custom" and "rapidocr" in engines else "."),
         icon="🛡️",
+    )
+
+from metriguard.dataset.off_dataset import PANEL_DECLARATION
+
+absence_fails = [
+    e for e in outcome.engine_result.failures
+    if (e.outcome.detected or "").lower().startswith("not found")
+]
+if absence_fails and not outcome.reliability_gate_tripped and not any(
+    PANEL_DECLARATION in pt for pt in panel_types
+):
+    st.warning(
+        f"**Coverage check.** {len(absence_fails)} finding(s) are based on a declaration "
+        "being *absent*, but none of the supplied photographs looks like the panel that "
+        "normally carries the statutory declarations (MRP, net quantity, manufacturer, "
+        "dates). Absence findings assume the whole package was photographed. Add the back "
+        "or side panel before relying on them.",
+        icon="🧭",
     )
 
 truth = st.session_state.get("mg_dataset_truth")

@@ -73,6 +73,8 @@ _CONFUSIONS: dict[frozenset, float] = {
 #: Characters the OCR emits in place of letters inside words.
 _LETTERISH = "₹0|1@5"
 
+_RE_PVT = re.compile(r"\b(P[uUvVwWhH][tT1l]?|Pv1)\.?\s+(Ltd\.?|Limited)\b")
+
 _TOKEN = re.compile(r"[A-Za-z₹0|1@5][A-Za-z₹0|1@5'’]*[A-Za-z₹0|1@5]|[A-Za-z]")
 
 
@@ -215,6 +217,9 @@ def correct_line(text: str) -> CorrectedLine:
     # A rupee sign followed by a digit is a genuine price and is left alone.
     pre = re.sub(r"(?<=[A-Za-z])₹(?=[A-Za-z])", "o", text)
     pre = re.sub(r"(?<![\w])₹(?=[a-z]{2,})", "o", pre)
+    # "Pvt Ltd" is routinely misread as "Pu Ltd", "PH Ltd" or "Pw Ltd"; the
+    # tokens are too short for word-level matching, so repair the phrase.
+    pre = _RE_PVT.sub(lambda m: "Pvt " + m.group(2), pre)
 
     corrections: list[Correction] = []
     out: list[str] = []

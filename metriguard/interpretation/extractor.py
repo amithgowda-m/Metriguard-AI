@@ -202,6 +202,14 @@ def _extract_mrp(ctxs: list[_Context], result: ExtractionResult) -> None:
         result.fields[DF.RETAIL_SALE_PRICE] = best
 
 
+_RE_NUTRITION_CONTEXT = re.compile(
+    r"protein|carbohydrate|\bfat\b|fats|sugar|sodium|fibre|fiber|energy|kcal|"
+    r"cholesterol|calcium|iron|vitamin|serving|per\s*100|nutrition|nutritional|"
+    r"\brda\b|%\s*dv",
+    re.IGNORECASE,
+)
+
+
 def _extract_net_quantity(ctxs: list[_Context], result: ExtractionResult) -> None:
     labelled: list[FieldCandidate] = []
     bare: list[FieldCandidate] = []
@@ -240,6 +248,10 @@ def _extract_net_quantity(ctxs: list[_Context], result: ExtractionResult) -> Non
             # A bare "500 g" is a plausible net quantity, but much weaker
             # evidence - and must not swallow a price like "Rs 249".
             if P.RE_PRICE_CURRENCY.search(ctx.text) or P.RE_MRP_LABELLED.search(ctx.text):
+                continue
+            # Nutrient amounts ("Protein 6 g", "per 100 g") are quantities but
+            # never the net quantity of the package.
+            if _RE_NUTRITION_CONTEXT.search(ctx.text):
                 continue
             for m in P.RE_QUANTITY_BARE.finditer(ctx.text):
                 amount = P.normalize_number(m["amount"])

@@ -33,6 +33,8 @@ from metriguard.pipeline import UploadedImage, run_inspection
         ("Consumercare: 1800-123-4567", "Consumer care: 1800-123-4567"),
         ("12 months from date ofpackaging", "12 months from date of packaging"),
         ("Imp0rted by: Alpine Gourmet", "Imported by: Alpine Gourmet"),
+        ("Manufactured by: Nutriwave Foods Pu Ltd", "Manufactured by: Nutriwave Foods Pvt Ltd"),
+        ("PureGlow Cosmetics PH Ltd", "PureGlow Cosmetics Pvt Ltd"),
     ],
 )
 def test_ocr_repair_fixes_known_misreadings(raw, expected):
@@ -46,7 +48,7 @@ def test_ocr_repair_fixes_known_misreadings(raw, expected):
         "Maximum Retail Price: Rs. 249.00",
         "MRP ₹399.00",
         "Parle Products Pvt Ltd, Mumbai",
-        "Manufactured by: Nutriwave Foods Pu Ltd",
+        "Hindustan Unilever Limited, Mumbai",
         "Made in Thailand",
         "Mfg Date: 03/2026",
     ],

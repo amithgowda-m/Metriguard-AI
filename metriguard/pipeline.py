@@ -205,9 +205,16 @@ def _process_page(
     image = decode_image(upload.data)
     pre = preprocess(image, max_side=settings.ocr_max_side_px)
     ocr = engine.run(pre.processed, settings.ocr_min_confidence)
-    if settings.ocr_correction and ocr.boxes:
-        correct_ocr_output(ocr)
+    # Plausibility is measured on the engine's RAW reading, so the repair step
+    # can never talk the reliability gate into trusting noise. Repair is only
+    # applied to output that is already plausible text - "correcting" symbol
+    # soup into keywords would manufacture evidence.
     ocr.plausibility = text_plausibility([b.text for b in ocr.boxes])
+    if (
+        settings.ocr_correction and ocr.boxes
+        and ocr.plausibility >= settings.ocr_plausibility_min
+    ):
+        correct_ocr_output(ocr)
     quality = compute_quality(pre.processed, pre.skew_deg)
     return ProcessedPage(
         upload=upload, original=pre.original, processed=pre.processed,
