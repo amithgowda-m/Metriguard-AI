@@ -6,7 +6,7 @@
 
 [![Python 3.14](https://img.shields.io/badge/python-3.14-blue.svg)](https://www.python.org/downloads/)
 [![Streamlit](https://img.shields.io/badge/streamlit-1.63-FF4B4B.svg)](https://streamlit.io)
-[![Tests](https://img.shields.io/badge/tests-231%20passing-2F6F4E.svg)](#12-testing)
+[![Tests](https://img.shields.io/badge/tests-233%20passing-2F6F4E.svg)](#12-testing)
 [![Licence](https://img.shields.io/badge/licence-MIT-informational.svg)](LICENSE)
 
 ---
@@ -702,7 +702,7 @@ public URL like `https://metriguard-ai.streamlit.app`.
 env -u PYTHONPATH venv/bin/python -m pytest tests/ -v
 ```
 
-**231 tests, all passing**, in ~20 seconds.
+**233 tests, all passing**, in ~20 seconds.
 
 | Module | Tests | Covers |
 | --- | --- | --- |
