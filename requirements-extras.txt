@@ -1,0 +1,30 @@
+# MetriGuard AI - OPTIONAL pretrained OCR engine (RapidOCR / PP-OCR).
+#
+# The default engine is the project's own custom-trained model and needs none of
+# this. Install these extras to enable the "RapidOCR" choice in New Inspection and
+# the engine A/B comparison on the Field Benchmark page:
+#
+#     pip install --no-deps -r requirements-extras.txt
+#
+# --no-deps is REQUIRED. rapidocr declares opencv-python-headless, which would sit
+# alongside the pinned opencv-python and both write into the same cv2/ directory
+# (see tests/test_dependencies.py). Every transitive dependency is pinned below
+# instead, so nothing is missing.
+rapidocr==3.10.1
+onnxruntime==1.32.0
+colorlog==6.12.0
+omegaconf==2.4.0
+pyclipper==1.4.0
+pyyaml==6.0.4
+shapely==2.2.0
+six==1.17.0
+tqdm==4.70.1
+flatbuffers==25.12.19
+packaging==26.4
+protobuf==7.36.2
+# Also used by the dataset import scripts (import_json_front.py / import_json_back.py).
+requests==2.34.2
+certifi==2026.11.20
+charset-normalizer==3.5.3
+idna==3.21
+urllib3==2.8.0

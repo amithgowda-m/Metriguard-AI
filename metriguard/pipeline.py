@@ -37,6 +37,7 @@ from .interpretation.ecommerce import ListingComparison, compare_sources, extrac
 from .interpretation.extractor import ExtractionResult, PageOcr, extract_declarations
 from .interpretation.llm import LlmAssistResult, apply_llm_assist
 from .ml.field_retriever import apply_custom_field_retriever
+from .perception.ocr_correction import correct_ocr_output, text_plausibility
 from .perception.ocr_engine import OcrOutput
 from .perception.preprocessing import GeometricTransform, preprocess
 from .perception.quality import QualityMetrics, compute_quality, region_contrast
@@ -133,6 +134,13 @@ class InspectionOutcome:
     ocr_engine: str = ""
     warnings: list[str] = field(default_factory=list)
     demo_scenario: str = ""
+    #: Text plausibility of the package OCR (0..1) - the reliability gate input.
+    reliability: float = 1.0
+    #: True when the OCR was judged too unreliable to support a finding of
+    #: non-compliance; failures were converted into review items.
+    reliability_gate_tripped: bool = False
+    #: (original, corrected) pairs from the domain OCR post-corrector.
+    ocr_corrections: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def verdict(self) -> ComplianceVerdict:
@@ -197,6 +205,9 @@ def _process_page(
     image = decode_image(upload.data)
     pre = preprocess(image, max_side=settings.ocr_max_side_px)
     ocr = engine.run(pre.processed, settings.ocr_min_confidence)
+    if settings.ocr_correction and ocr.boxes:
+        correct_ocr_output(ocr)
+    ocr.plausibility = text_plausibility([b.text for b in ocr.boxes])
     quality = compute_quality(pre.processed, pre.skew_deg)
     return ProcessedPage(
         upload=upload, original=pre.original, processed=pre.processed,
@@ -336,6 +347,9 @@ def run_inspection(
         return outcome
 
     outcome.ocr_engine = outcome.pages[0].ocr.engine
+    outcome.ocr_corrections = [
+        (c.original, c.corrected) for p in outcome.pages for c in p.ocr.corrections
+    ]
     for page in outcome.pages:
         if page.ocr.error:
             outcome.warnings.append(f"OCR failed on '{page.key}': {page.ocr.error}")
@@ -411,6 +425,11 @@ def run_inspection(
     outcome.engine_result = evaluate(ctx)
     outcome.warnings.extend(outcome.engine_result.errors)
 
+    # --- Reliability gate ------------------------------------------------- #
+    outcome.reliability = _package_reliability(outcome.pages)
+    if outcome.reliability < settings.ocr_plausibility_min:
+        _apply_reliability_gate(outcome, settings.ocr_plausibility_min)
+
     outcome.score = compute_score(
         outcome.engine_result.evaluations,
         readability_score=outcome.readability.score,
@@ -419,8 +438,57 @@ def run_inspection(
         ),
     )
 
+    if outcome.reliability_gate_tripped:
+        outcome.score.verdict = ComplianceVerdict.INCONCLUSIVE
+        outcome.score.rationale.append(
+            f"Reliability gate: only {outcome.reliability:.0%} of the recognised text "
+            "reads as plausible label wording, so no finding of non-compliance is "
+            "asserted. Re-photograph the package and analyse again."
+        )
+
     outcome.processing_ms = int((time.perf_counter() - started) * 1000)
     return outcome
+
+
+def _package_reliability(pages: list[ProcessedPage]) -> float:
+    """Character-weighted text plausibility across the package images."""
+    weighted = total = 0.0
+    for page in pages:
+        if page.upload.category is ImageCategory.ECOMMERCE_LISTING:
+            continue
+        chars = float(sum(len(b.text) for b in page.ocr.boxes))
+        weighted += chars * page.ocr.plausibility
+        total += chars
+    return round(weighted / total, 3) if total else 0.0
+
+
+def _apply_reliability_gate(outcome: InspectionOutcome, threshold: float) -> None:
+    """Downgrade every FAIL to a review item when the OCR cannot be trusted.
+
+    An absent declaration on an unreadable photo is not evidence that the
+    declaration is absent from the package. Asserting it would be a false
+    accusation, so the finding becomes a question for the inspector instead.
+    """
+    outcome.reliability_gate_tripped = True
+    for ev in outcome.engine_result.evaluations:
+        if ev.outcome.result is CheckResult.FAIL:
+            ev.outcome.result = CheckResult.REQUIRES_HUMAN_REVIEW
+            ev.outcome.reason = (
+                f"[Reliability gate] {ev.outcome.reason} - not asserted because the "
+                f"OCR text plausibility ({outcome.reliability:.0%}) is below the "
+                f"{threshold:.0%} reliability threshold."
+            )
+            ev.outcome.details = {
+                **(ev.outcome.details or {}),
+                "reliability_gate": True,
+                "text_plausibility": outcome.reliability,
+            }
+    outcome.warnings.append(
+        f"Low OCR reliability: only {outcome.reliability:.0%} of the recognised text "
+        "reads as plausible label wording. Findings have been referred for human "
+        "review rather than asserted. Re-photograph the declaration panel square-on, "
+        "in even light, filling the frame."
+    )
 
 
 # --------------------------------------------------------------------------- #

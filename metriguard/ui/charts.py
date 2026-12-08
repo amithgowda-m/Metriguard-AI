@@ -25,7 +25,11 @@ def _style(fig: go.Figure, height: int = 320, showlegend: bool = False) -> go.Fi
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         font=_FONT,
-        title=dict(font=dict(size=13.5, color=INK), x=0, xanchor="left"),
+        # Plotly 7 renders a literal "undefined" when a title has styling but no text.
+        title=dict(
+            text=fig.layout.title.text or "", font=dict(size=13.5, color=INK),
+            x=0, xanchor="left",
+        ),
         hoverlabel=dict(bgcolor="white", bordercolor=BORDER, font_size=12),
         legend=dict(orientation="h", yanchor="bottom", y=-0.22, x=0),
     )
@@ -253,3 +257,100 @@ def score_over_time(df: pd.DataFrame, title: str = "Compliance score over time")
     fig.update_layout(title=title, yaxis_range=[0, 105])
     fig.update_yaxes(title="Compliance indicator")
     return _style(fig, height=300)
+
+
+def what_if_gauge(current: float, projected: float) -> go.Figure:
+    """Gauge showing the current score and the projected score after fixes."""
+    colour = "#1F7A4D" if projected >= 80 else "#B88400" if projected >= 55 else "#B3261E"
+    fig = go.Figure(
+        go.Indicator(
+            mode="gauge+number+delta",
+            value=projected,
+            delta=dict(reference=current, increasing=dict(color="#1F7A4D"),
+                       valueformat=".1f"),
+            number=dict(suffix=" / 100", font=dict(size=28, color=INK), valueformat=".0f"),
+            gauge=dict(
+                axis=dict(range=[0, 100], tickwidth=1, tickcolor=BORDER),
+                bar=dict(color=colour, thickness=0.7),
+                bgcolor="#F1F3F6",
+                borderwidth=0,
+                steps=[dict(range=[0, current], color="#E3E8EE")],
+                threshold=dict(line=dict(color=INK, width=3), thickness=0.85, value=current),
+            ),
+            title=dict(text="Projected compliance indicator", font=dict(size=13, color=INK)),
+        )
+    )
+    return _style(fig, height=260)
+
+
+def engine_comparison(summaries: dict[str, dict]) -> go.Figure:
+    """Grouped bars comparing OCR engines on the field benchmark."""
+    metrics = [
+        ("readable_pct", "Readable photos"),
+        ("plausibility", "Text plausibility"),
+        ("brand_recall", "Brand recall"),
+        ("netq_accuracy", "Net qty accuracy"),
+    ]
+    fig = go.Figure()
+    palette = {"custom": BRAND, "rapidocr": "#E0A100"}
+    names = {"custom": "Custom MLP", "rapidocr": "RapidOCR"}
+    for key, summary in summaries.items():
+        if not summary:
+            continue
+        values = [summary.get(m) or 0 for m, _ in metrics]
+        fig.add_bar(
+            name=names.get(key, key), x=[label for _, label in metrics], y=values,
+            marker_color=palette.get(key, CHART_SEQUENCE[2]),
+            text=[f"{v:.0f}%" for v in values], textposition="outside",
+        )
+    fig.update_layout(
+        barmode="group", title="Engine comparison on real photographs (%)",
+        yaxis_range=[0, 112],
+    )
+    return _style(fig, height=340, showlegend=True)
+
+
+def plausibility_histogram(df: pd.DataFrame, threshold: float) -> go.Figure:
+    """Distribution of OCR text plausibility, with the reliability-gate threshold."""
+    if df.empty:
+        return empty_figure("No benchmark results yet")
+    names = {"custom": "Custom MLP", "rapidocr": "RapidOCR"}
+    fig = go.Figure()
+    for key, sub in df.groupby("engine"):
+        fig.add_histogram(
+            x=sub["plausibility"] * 100, name=names.get(key, key), nbinsx=20, opacity=0.75,
+            marker_color={"custom": BRAND, "rapidocr": "#E0A100"}.get(key, CHART_SEQUENCE[2]),
+        )
+    fig.add_vline(x=threshold * 100, line_dash="dash", line_color="#B3261E",
+                  annotation_text="reliability gate", annotation_position="top")
+    fig.update_layout(barmode="overlay", title="OCR text plausibility per photograph",
+                      xaxis_title="Plausibility (%)", yaxis_title="Photographs")
+    return _style(fig, height=320, showlegend=True)
+
+
+def panel_mix(df: pd.DataFrame) -> go.Figure:
+    """What the dataset photographs actually show."""
+    if df.empty:
+        return empty_figure("No benchmark results yet")
+    counts = df["panel_type"].value_counts().reset_index()
+    counts.columns = ["panel", "count"]
+    fig = px.pie(counts, names="panel", values="count", hole=0.6,
+                 color_discrete_sequence=CHART_SEQUENCE, title="What the photographs show")
+    fig.update_traces(textposition="outside", texttemplate="%{label}<br>%{value}")
+    return _style(fig, height=330)
+
+
+def risk_scatter(df: pd.DataFrame) -> go.Figure:
+    """Manufacturer risk map: score vs findings, bubble = inspections."""
+    if df.empty:
+        return empty_figure("Not enough inspection history yet")
+    fig = px.scatter(
+        df, x="avg_score", y="findings_per_inspection", size="inspections",
+        color="risk_band", hover_name="entity", size_max=38,
+        color_discrete_map={"High": "#B3261E", "Elevated": "#D9480F",
+                            "Moderate": "#B88400", "Low": "#1F7A4D"},
+        title="Risk map: compliance indicator vs findings per inspection",
+    )
+    fig.update_layout(xaxis_title="Mean compliance indicator", yaxis_title="Findings per inspection",
+                      xaxis_range=[0, 105])
+    return _style(fig, height=380, showlegend=True)

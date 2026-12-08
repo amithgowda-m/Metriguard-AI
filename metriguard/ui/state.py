@@ -20,15 +20,20 @@ SESSION_VIOLATION_ID = "mg_focus_violation_id"
 
 
 @st.cache_resource(show_spinner=False)
-def get_ocr_engine():
-    """Build the OCR engine once per server process.
-
-    ``cache_resource`` is essential here: the ONNX models are ~32MB and
-    reloading them on every rerun would make the app unusable.
-    """
+def _engine(name: str):
     from ..perception.ocr_engine import build_engine
 
-    return build_engine()
+    return build_engine(name)
+
+
+def get_ocr_engine(name: str | None = None):
+    """Build each OCR engine once per server process.
+
+    ``cache_resource`` is essential here: model weights are loaded once and
+    reloading them on every rerun would make the app unusable. ``name`` is an
+    engine key ("custom" / "rapidocr"); default is the ``OCR_ENGINE`` setting.
+    """
+    return _engine((name or get_settings().ocr_engine or "custom").lower())
 
 
 @st.cache_resource(show_spinner=False)

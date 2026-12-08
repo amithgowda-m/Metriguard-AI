@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PAGES = [
     "dashboard", "inspection", "history", "violations",
     "products", "reports", "analytics", "rules", "settings",
+    "risk", "benchmark",
 ]
 
 ADMIN = {
@@ -53,7 +54,7 @@ def test_page_renders_without_error(page):
 @pytest.mark.parametrize("page", PAGES)
 def test_page_uses_absolute_imports(page):
     """Regression: `from ..x import y` raises under st.navigation's exec()."""
-    source = (ROOT / "metriguard" / "app_pages" / f"{page}.py").read_text()
+    source = (ROOT / "metriguard" / "app_pages" / f"{page}.py").read_text(encoding="utf-8")
     for line in source.splitlines():
         stripped = line.strip()
         assert not stripped.startswith("from .."), (
