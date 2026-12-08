@@ -60,7 +60,7 @@ officer decide.
 
 | Principle | How it is enforced |
 | --- | --- |
-| **The LLM is never the legal authority** | Compliance is decided by deterministic Python validators. The optional LLM may only *propose values* for fields the regex engine missed, and each proposal must appear verbatim in the OCR text or it is discarded. |
+| **Custom ML is never the legal authority** | Compliance is decided by deterministic Python validators. Our custom-trained ML models handle character OCR and gap-fill field retrieval, and every retrieved value must appear verbatim in the OCR text. |
 | **No invented law** | Every rule carries `rule_id`, `legal_reference`, `requirement`, `source` and `version`, transcribed from the official rules text (a copy is in [`legal/`](legal/)). |
 | **Pixels are not millimetres** | Font size is reported in **pixels**. It is converted to millimetres **only** when the inspector supplies a physical calibration. Otherwise the result is `REQUIRES FIELD VERIFICATION` — never a fabricated violation. |
 | **Uncertainty is surfaced, not hidden** | Where automated determination is unreliable the answer is `REQUIRES HUMAN REVIEW`, not a false accusation. |
@@ -89,8 +89,9 @@ declarations**, and press **▶ Analyse**.
 You will see live OCR, extracted declarations, the rules that applied, the findings
 raised, and an evidence crop for each one — in about half a second.
 
-> **No API key is required.** The application is fully functional offline. The Gemini
-> integration is an optional extra that is switched off by default.
+> **No API key or pretrained external models required.** Both the character OCR model
+> and the field-retrieval model are custom-trained locally from scratch and run
+> completely offline.
 
 ---
 
@@ -360,12 +361,12 @@ than blaming the manufacturer.
         VALIDATION  (magic-byte sniff, size cap, decodability)
                   ↓
    ┌──────────── PERCEPTION ────────────┐
-   │  preprocessing → OCR → quality      │   RapidOCR + OpenCV
+   │  preprocessing → OCR → quality      │   CustomML-OCR (MLP) + OpenCV
    └────────────────────────────────────┘
                   ↓   text + polygon + confidence
    ┌────────── INTERPRETATION ──────────┐
-   │  regex/NLP extraction               │   optional LLM assist
-   │  product classification             │   (gap-fill only, grounded)
+   │  regex/NLP extraction               │   CustomML-FieldRetriever
+   │  product classification             │   (TF-IDF + LogisticRegression)
    │  e-commerce listing parse           │
    └────────────────────────────────────┘
                   ↓   structured declarations with provenance
@@ -397,11 +398,29 @@ photograph. Every geometric operation is accumulated into a single affine matrix
 inverted on the way back out, so a crop always lands on the right pixels of the
 untouched original. The original array is never mutated.
 
-**OCR** ([`perception/ocr_engine.py`](metriguard/perception/ocr_engine.py)) — RapidOCR
-running PP-OCRv6 on ONNX Runtime. Returns text, confidence, a 4-point polygon and a
-character height per region, sorted into reading order. Character height is measured
-along the polygon's short edge, so it stays correct for rotated text where an
-axis-aligned box would overstate it.
+**OCR** ([`perception/ocr_engine.py`](metriguard/perception/ocr_engine.py), [`ml/char_ocr.py`](metriguard/ml/char_ocr.py)) — **`CustomMlOcrEngine`**, a self-made, custom-trained ML OCR pipeline (replacing pretrained RapidOCR / PP-OCRv6 and Tesseract). It uses OpenCV dual-polarity adaptive thresholding (dark-on-light and light-on-dark text), connected-component row/phrase grouping, vertical-part merging, and touching-character splitting, followed by batch inference with a custom-trained **Multi-Layer Perceptron (`MLPClassifier`)**. Returns text, confidence, a 4-point polygon and character height per region, sorted into reading order.
+
+### Custom Self-Made ML Models (`metriguard/ml/`)
+
+All pretrained third-party ML models have been removed. MetriGuard AI trains and runs two supervised `scikit-learn` models locally via [`metriguard/ml/train.py`](metriguard/ml/train.py):
+
+1. **Character Recognition Neural Network (`CustomMlOcrEngine` — [`char_ocr_mlp.joblib`](metriguard/ml/models/char_ocr_mlp.joblib))**
+   - **Type:** Multi-Layer Perceptron (`sklearn.neural_network.MLPClassifier`, hidden layers `(256, 128)`, ReLU activation, Adam optimizer, early stopping).
+   - **Input & Features:** Segmented binary glyph masks normalized to `626`-dimensional feature vectors ([`ml/char_features.py`](metriguard/ml/char_features.py)): `24×24` normalized pixel patch (`576`), horizontal projection profile (`24`), vertical projection profile (`24`), plus aspect ratio and fill ratio (`2`).
+   - **Training Dataset:** **17,216 synthetic glyph images** (`15,150` train / `2,066` validation, 88%/12% stratified split) generated in memory across **79 character classes** (`0–9`, `A–Z`, `a–z`, and `.,:/()-+%&@'"#₹|!?`) and **24 font/size variants** (system Arial, Arial Bold, and Helvetica at `12–42` px) with random rotations (`-6°` to `+6°`), Gaussian blur, contrast jitter, and morphological dilation/erosion.
+   - **Validation Accuracy:** **94.53%** on held-out augmented glyphs (`2.28 MB` serialized model).
+
+2. **Field & Value Retriever (`CustomFieldRetriever` — [`field_retriever.joblib`](metriguard/ml/models/field_retriever.joblib))**
+   - **Type:** Character n-gram `TfidfVectorizer` (`analyzer="char_wb"`, `ngram_range=(2, 5)`) + multinomial `LogisticRegression` classifier paired with prefix-stripping and numeric normalization.
+   - **Input & Output:** Takes recognized OCR text lines, classifies each into a statutory `DeclarationField` (or `NONE`), and extracts the corresponding field value with confidence and pixel provenance (`SourceRef`).
+   - **Training Dataset:** **4,776 synthetic & OCR-noise-augmented label lines** (`3,820` train / `956` validation, 80%/20% stratified split) modeled on Indian packaged-commodity declarations.
+   - **Validation Accuracy:** **100.00%** on held-out label lines (`0.52 MB` serialized model).
+
+To retrain both models from scratch:
+
+```bash
+python3 -m metriguard.ml.train
+```
 
 **Quality** ([`perception/quality.py`](metriguard/perception/quality.py)) — variance
 of Laplacian (sharpness), RMS contrast, triangular brightness score peaking at
@@ -430,17 +449,14 @@ uses weighted keyword evidence across 8 categories. Confidence accounts for both
 absolute evidence and margin over the runner-up. **Below 0.35 it returns `UNKNOWN`**,
 which the applicability engine routes to human review rather than guessing.
 
-**Optional LLM assist** ([`interpretation/llm.py`](metriguard/interpretation/llm.py))
-is bounded by four hard constraints:
+**Custom ML field-retrieval assist** ([`interpretation/llm.py`](metriguard/interpretation/llm.py), [`ml/field_retriever.py`](metriguard/ml/field_retriever.py))
+runs locally with zero external API calls and is bounded by three hard constraints:
 
-1. It may only fill fields the deterministic extractor left **empty**
-2. Its confidence is **capped at 0.80**, below a labelled regex match (0.95)
-3. Every proposed value must appear **verbatim in the OCR text** (alphanumeric
+1. It only fills missing fields or upgrades low-confidence unlabelled heuristic hits (`< 0.70`)
+2. Every proposed value must appear **verbatim in the OCR text** (alphanumeric
    comparison) or it is discarded as ungrounded
-4. Every failure path — missing key, network error, malformed response — degrades
-   silently to the regex result
-
-It is never asked whether a product is compliant.
+3. It never overwrites high-confidence labelled regex matches and is never asked
+   whether a product is compliant
 
 ### Stage 3 — Compliance
 
@@ -702,9 +718,16 @@ metriguard-ai/
 │   │   ├── repository.py           # All dashboard/analytics queries
 │   │   └── security.py             # bcrypt, RBAC, audit
 │   │
+│   ├── ml/
+│   │   ├── char_features.py        # 626-d glyph normalization & feature extractor
+│   │   ├── char_ocr.py             # CustomMlOcrEngine (CV segmenter + MLP)
+│   │   ├── field_retriever.py      # CustomFieldRetriever (TF-IDF + LogReg)
+│   │   ├── train.py                # Synthetic dataset generator & model trainer
+│   │   └── models/                 # Trained .joblib model artifacts
+│   │
 │   ├── perception/
 │   │   ├── preprocessing.py        # Resize, deskew, enhance + inverse transform
-│   │   ├── ocr_engine.py           # RapidOCR wrapper (+ Tesseract fallback)
+│   │   ├── ocr_engine.py           # CustomMlOcrEngine abstraction
 │   │   └── quality.py              # Blur, contrast, brightness, skew, contrast
 │   │
 │   ├── interpretation/
@@ -712,7 +735,7 @@ metriguard-ai/
 │   │   ├── extractor.py            # Structured extraction with provenance
 │   │   ├── classifier.py           # Product category + import detection
 │   │   ├── ecommerce.py            # Listing parse + cross-source diff
-│   │   └── llm.py                  # Optional, bounded LLM assist
+│   │   └── llm.py                  # Local CustomML field-retrieval assist
 │   │
 │   ├── compliance/
 │   │   ├── rules/lmpc_2011.json    # ← THE legal source of truth (22 rules)
@@ -760,15 +783,14 @@ metriguard-ai/
 | --- | --- | --- |
 | **Language** | Python 3.14 | Required. Every dependency verified to have a cp314 or pure-Python wheel — no source builds |
 | **Framework** | Streamlit 1.63 | Single-process, no separate frontend/backend. `st.navigation` for multi-page with auth gating |
-| **OCR** | **RapidOCR 3.9** (PP-OCRv6 / ONNX) | **EasyOCR/PaddleOCR need torch/paddle** — hundreds of MB, blows the Cloud budget. **Tesseract** is reported to take hours to build on Community Cloud and only yields v4.1.1. RapidOCR is a pure-Python wheel **with the ONNX models bundled inside it** — no runtime model download, 0.2 s init, 0.3 s inference, 99% confidence on printed labels |
-| **Inference** | ONNX Runtime 1.30 | Ships cp314 wheels; CPU-native |
-| **Vision** | opencv-python 5.0 | `cp37-abi3` wheels are forward-compatible with 3.14. `rapidocr` hard-depends on the full `opencv_python`, so pinning headless *as well* installed two dists into one `cv2/` directory and broke the deployed app with `libGL.so.1`. One pinned build + `packages.txt` is deterministic |
+| **OCR** | **CustomMlOcrEngine** (MLP + OpenCV) | Self-made `MLPClassifier` (`(256, 128)`) trained from scratch on 17,216 synthetic glyph images (`2.28 MB`). Zero pretrained weights or external downloads |
+| **Field Retrieval** | **CustomFieldRetriever** (TF-IDF + LogReg) | Self-made `TfidfVectorizer` + `LogisticRegression` trained on 4,776 label lines (`0.52 MB`). Runs locally offline with no external LLM API |
+| **Vision** | opencv-python 5.0 | `cp37-abi3` wheels are forward-compatible with 3.14. One pinned build + `packages.txt` (`libgl1`, `libglib2.0-0`) is deterministic |
 | **Database** | SQLite via SQLAlchemy 2.0 | Zero infrastructure; every type PostgreSQL-portable |
 | **Charts** | Plotly 7 | Interactive, first-class Streamlit support |
 | **PDF** | ReportLab Platypus | Precise control over an official-looking document |
 | **DOCX** | python-docx | Genuinely editable output, as the brief requires |
 | **Auth** | bcrypt (cost 12) | Standard, per-password salt |
-| **LLM** | google-genai *(optional)* | Behind a switch, gap-fill only, never authoritative |
 
 **Deliberately not used:** torch, paddlepaddle, React/Node, Docker, Kubernetes,
 message queues, external object storage. The brief asked for a working demo, not a

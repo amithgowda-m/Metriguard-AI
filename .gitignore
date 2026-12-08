@@ -42,3 +42,6 @@ Thumbs.db
 
 # ---- Planning context (not part of the product) ----
 context/
+
+# Dataset
+legal_metrology_dataset/

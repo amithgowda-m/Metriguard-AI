@@ -3,19 +3,12 @@
 # Every pin below was verified to install and import on CPython 3.14 with
 # manylinux/macOS wheels available (no source builds required).
 #
-# Deliberate omissions:
-#   * torch / paddlepaddle - RapidOCR runs on ONNX Runtime instead, keeping the
-#     install inside Streamlit Community Cloud's resource budget.
-#   * pytesseract / tesseract-ocr - would require a packages.txt apt install;
-#     RapidOCR ships its models inside the wheel, so no system package is needed.
-
 # ---- Application framework ----
 streamlit==1.63.0
 
 # ---- Perception & Custom ML Models ----
 # Custom-trained MLP character OCR (metriguard/ml/char_ocr.py) and custom-trained
 # TF-IDF + LogisticRegression field retriever (metriguard/ml/field_retriever.py).
-# Pretrained RapidOCR and Google Gemini dependencies have been removed.
 opencv-python==5.0.0.93
 pillow==12.3.0
 scikit-learn==1.9.1
@@ -40,4 +33,3 @@ bcrypt==5.0.0
 python-dotenv==1.2.3
 pydantic==2.13.5
 
-# ---- Custom ML field retrieval runs locally (no external LLM API required) ----
