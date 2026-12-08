@@ -12,22 +12,14 @@
 # ---- Application framework ----
 streamlit==1.63.0
 
-# ---- Perception: OCR + computer vision ----
-# rapidocr bundles the PP-OCRv6 detection/classification/recognition ONNX models
-# inside the wheel, so there is no first-run model download to fail on a cold
-# container.
-#
-# NOTE ON OPENCV: rapidocr declares a hard dependency on `opencv_python` (the full
-# build), so pip installs it regardless of what we pin. Listing
-# `opencv-python-headless` as well produced TWO distributions writing to the same
-# `cv2/` directory, with the winner decided by install order - and when the full
-# build won, `import cv2` failed on Streamlit Cloud with
-# `ImportError: libGL.so.1`. We therefore pin the full build explicitly (one
-# consistent install) and supply its system libraries via packages.txt.
-rapidocr==3.9.2
-onnxruntime==1.30.0
+# ---- Perception & Custom ML Models ----
+# Custom-trained MLP character OCR (metriguard/ml/char_ocr.py) and custom-trained
+# TF-IDF + LogisticRegression field retriever (metriguard/ml/field_retriever.py).
+# Pretrained RapidOCR and Google Gemini dependencies have been removed.
 opencv-python==5.0.0.93
 pillow==12.3.0
+scikit-learn==1.9.1
+joblib==1.6.0
 
 # ---- Data + analysis ----
 numpy==2.5.3
@@ -48,7 +40,4 @@ bcrypt==5.0.0
 python-dotenv==1.2.3
 pydantic==2.13.5
 
-# ---- Optional LLM assist ----
-# The application is fully functional without an API key; this package is only
-# imported when PROVIDER=gemini and a key is configured.
-google-genai==2.23.0
+# ---- Custom ML field retrieval runs locally (no external LLM API required) ----

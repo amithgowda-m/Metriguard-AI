@@ -210,5 +210,6 @@ class ExtractionSource(StrEnum):
 
     REGEX = "REGEX"
     HEURISTIC = "HEURISTIC"
+    ML_MODEL = "ML_MODEL"
     LLM_ASSIST = "LLM_ASSIST"
     MANUAL = "MANUAL"

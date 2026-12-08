@@ -36,6 +36,7 @@ from .interpretation.classifier import Classification, classify
 from .interpretation.ecommerce import ListingComparison, compare_sources, extract_listing
 from .interpretation.extractor import ExtractionResult, PageOcr, extract_declarations
 from .interpretation.llm import LlmAssistResult, apply_llm_assist
+from .ml.field_retriever import apply_custom_field_retriever
 from .perception.ocr_engine import OcrOutput
 from .perception.preprocessing import GeometricTransform, preprocess
 from .perception.quality import QualityMetrics, compute_quality, region_contrast
@@ -355,13 +356,16 @@ def run_inspection(
     # --- Interpretation --------------------------------------------------- #
     outcome.extraction = extract_declarations(ocr_pages)
 
-    if use_llm and settings.llm_enabled:
-        package_text = "\n".join(
-            p.text for p in ocr_pages if p.category != ImageCategory.ECOMMERCE_LISTING.value
-        )
+    package_pages = [
+        p for p in ocr_pages if p.category != ImageCategory.ECOMMERCE_LISTING.value
+    ]
+    apply_custom_field_retriever(outcome.extraction, package_pages)
+
+    if use_llm:
+        package_text = "\n".join(p.text for p in package_pages)
         outcome.llm = apply_llm_assist(outcome.extraction, package_text, settings=settings)
         if outcome.llm.error and not outcome.llm.used:
-            outcome.warnings.append(f"LLM assist unavailable: {outcome.llm.error}")
+            outcome.warnings.append(f"ML field assist unavailable: {outcome.llm.error}")
 
     listing_pages = [
         p for p in ocr_pages if p.category == ImageCategory.ECOMMERCE_LISTING.value

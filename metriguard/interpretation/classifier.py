@@ -70,7 +70,7 @@ IMPORT_INDICATORS = (
 #: Countries that, when named as origin, imply an import into India.
 _NON_INDIA = re.compile(
     r"\b(?:usa|u\.s\.a|united states|china|germany|france|italy|japan|korea|"
-    r"thailand|vietnam|malaysia|indonesia|singapore|uae|switzerland|spain|"
+    r"thailand|vietnam|malaysia|indonesia|singapore|uae|switzerland|swiss|spain|"
     r"netherlands|belgium|poland|turkey|brazil|australia|canada|uk|"
     r"united kingdom|england|taiwan|mexico|sri lanka|bangladesh|nepal)\b",
     re.IGNORECASE,

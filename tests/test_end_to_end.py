@@ -267,33 +267,26 @@ def test_product_identity_is_reused_across_inspections(ocr_engine, scenarios):
         assert a.product_id == b.product_id, "same product must map to one identity"
 
 
-def test_llm_assist_is_optional_and_off_by_default(ocr_engine, scenarios):
-    """The system must be fully functional with no API key configured."""
-    from metriguard.core.config import get_settings
-
-    assert get_settings().llm_enabled is False, "tests run with PROVIDER=none"
-
-    # Even when the caller asks for the assist, it stays off without a key.
+def test_custom_ml_field_retriever_runs_offline(ocr_engine, scenarios):
+    """The custom ML field retriever runs locally with no API key."""
     outcome = run_inspection(
         _uploads(scenarios[0]), ocr_engine=ocr_engine, use_llm=True
     )
-    assert outcome.llm.used is False
-    assert outcome.llm.filled_fields == []
-
-    # Extraction and compliance completed regardless.
+    assert outcome.llm.used is True
+    assert outcome.llm.provider == "custom_ml"
     assert outcome.extraction.fields
     assert outcome.engine_result.evaluations
     assert outcome.engine_result.errors == []
 
 
-def test_llm_assist_reports_why_it_is_unavailable():
-    """Calling the assist directly surfaces an explanation rather than failing."""
+def test_custom_ml_field_retriever_handles_empty_text():
+    """Calling the assist with empty OCR text surfaces an explanation rather than failing."""
     from metriguard.interpretation.extractor import ExtractionResult
     from metriguard.interpretation.llm import apply_llm_assist
 
-    result = apply_llm_assist(ExtractionResult(), "MRP Rs. 249.00")
+    result = apply_llm_assist(ExtractionResult(), "   ")
     assert result.used is False
-    assert "disabled" in result.error.lower()
+    assert "no ocr text" in result.error.lower()
 
 
 def test_llm_assist_rejects_values_absent_from_the_ocr_text():

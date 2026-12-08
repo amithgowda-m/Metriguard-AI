@@ -71,13 +71,13 @@ with tabs[0]:
         )
 
     with right:
-        st.markdown("##### Perception stack")
+        st.markdown("##### Perception & Custom ML stack")
         st.markdown(
             """<div class="mg-card">
             <div style="font-size:.84rem;line-height:2">
-            <b>OCR engine:</b> RapidOCR (PP-OCRv6)<br>
-            <b>Inference runtime:</b> ONNX Runtime (CPU)<br>
-            <b>Model delivery:</b> bundled in the Python wheel — no runtime download<br>
+            <b>OCR engine:</b> CustomML-OCR (MLP / scikit-learn)<br>
+            <b>Field retriever:</b> CustomML-FieldRetriever-v1 (TF-IDF + LogisticRegression)<br>
+            <b>Model delivery:</b> trained locally from scratch — zero pretrained third-party models<br>
             <b>Preprocessing:</b> resize, deskew, CLAHE, bilateral denoise, unsharp mask<br>
             <b>Computer vision:</b> OpenCV (headless)<br>
             <b>Coordinate integrity:</b> boxes mapped back to original pixels

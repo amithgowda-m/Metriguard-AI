@@ -92,9 +92,9 @@ class Settings:
     database_url: str = "sqlite:///data/metriguard.db"
     log_level: str = "INFO"
 
-    # LLM assist (entirely optional)
-    provider: str = "none"
-    model: str = "gemini-3.5-flash-lite"
+    # Custom ML field-retrieval assist (runs locally, no external API required)
+    provider: str = "custom_ml"
+    model: str = "CustomML-FieldRetriever-v1"
     gemini_api_key: str = ""
 
     # Uploads
@@ -110,12 +110,8 @@ class Settings:
 
     @property
     def llm_enabled(self) -> bool:
-        """True only when a provider is selected AND its credential exists.
-
-        Compliance never depends on this being True - it gates an optional
-        interpretation assist only.
-        """
-        return self.provider.lower() == "gemini" and bool(self.gemini_api_key.strip())
+        """True when the local custom ML field retriever is enabled."""
+        return self.provider.lower() in {"custom_ml", "local"}
 
     @property
     def max_upload_bytes(self) -> int:
@@ -134,8 +130,8 @@ def get_settings() -> Settings:
         app_env=get_setting("APP_ENV", "local"),
         database_url=get_setting("DATABASE_URL", "sqlite:///data/metriguard.db"),
         log_level=get_setting("LOG_LEVEL", "INFO").upper(),
-        provider=get_setting("PROVIDER", "none"),
-        model=get_setting("MODEL", "gemini-3.5-flash-lite"),
+        provider=get_setting("PROVIDER", "custom_ml"),
+        model=get_setting("MODEL", "CustomML-FieldRetriever-v1"),
         gemini_api_key=get_setting("GEMINI_API_KEY", ""),
         max_upload_mb=_get_int("MAX_UPLOAD_MB", 10),
         allowed_image_types=types or ("jpg", "jpeg", "png"),
