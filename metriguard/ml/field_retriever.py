@@ -190,6 +190,26 @@ def get_field_retriever() -> CustomFieldRetriever | None:
     return _CACHED_RETRIEVER
 
 
+#: Fields whose value must contain a numeral to be meaningful.
+_NUMERIC_FIELDS = {
+    DF.NET_QUANTITY, DF.RETAIL_SALE_PRICE, DF.UNIT_SALE_PRICE,
+    DF.MANUFACTURE_DATE, DF.PACKING_DATE, DF.IMPORT_DATE,
+}
+_RE_QTY_VALUE = re.compile(r"\d[\d,]*(?:\.\d+)?\s*[a-zA-Z]{1,12}\b")
+
+
+def _value_is_plausible(df: DF, value: str) -> bool:
+    """Reject retrieved values that cannot be a declaration of this field."""
+    value = (value or "").strip()
+    if not value:
+        return False
+    if df in _NUMERIC_FIELDS and not re.search(r"\d", value):
+        return False
+    if df is DF.NET_QUANTITY and not _RE_QTY_VALUE.search(value):
+        return False
+    return True
+
+
 def apply_custom_field_retriever(result, pages) -> FieldRetrieverResult:
     """Fill any fields missed by deterministic patterns using the custom ML model.
 
@@ -235,6 +255,9 @@ def apply_custom_field_retriever(result, pages) -> FieldRetrieverResult:
         # heuristic hit (< 0.70) when our custom ML model is confident (>= 0.82).
         existing = result.get(df)
         if existing is not None and (existing.confidence >= 0.70 or pred.confidence < 0.82):
+            continue
+        if not _value_is_plausible(df, pred.value):
+            # e.g. the label line "Net Weight:" retrieved without its number.
             continue
         ref = ref_by_text.get(pred.raw_text)
         norm_val = pred.value.lower()

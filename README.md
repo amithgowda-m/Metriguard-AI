@@ -6,12 +6,14 @@
 
 [![Python 3.14](https://img.shields.io/badge/python-3.14-blue.svg)](https://www.python.org/downloads/)
 [![Streamlit](https://img.shields.io/badge/streamlit-1.63-FF4B4B.svg)](https://streamlit.io)
-[![Tests](https://img.shields.io/badge/tests-197%20passing-2F6F4E.svg)](#12-testing)
+[![Tests](https://img.shields.io/badge/tests-233%20passing-2F6F4E.svg)](#12-testing)
 [![Licence](https://img.shields.io/badge/licence-MIT-informational.svg)](LICENSE)
 
 ---
 
 ## Table of contents
+
+0. [What's new: field-ready upgrade](#-whats-new-field-ready-upgrade)
 
 1. [The problem](#1-the-problem)
 2. [The solution](#2-the-solution)
@@ -31,6 +33,21 @@
 16. [Known limitations](#16-known-limitations)
 17. [Legal scope and disclaimer](#17-legal-scope-and-disclaimer)
 18. [Future roadmap](#18-future-roadmap)
+
+---
+
+## ✨ What's new: field-ready upgrade
+
+| Feature | What it does | Where |
+| --- | --- | --- |
+| 🩹 **Domain OCR repair** | A noisy-channel corrector restricted to the closed vocabulary of Legal Metrology declarations. It fixes OCR slips such as `Net Quantiw` → `Net Quantity` and `(inclusive ₹fall taxes)` → `(inclusive of all taxes)`, using a weighted edit distance where known glyph confusions (`o↔₹`, `l↔I↔\|`, `w↔ty`, `d↔ri`) are cheap. Brand names, addresses and numbers are never rewritten, and the raw reading is kept for audit. This alone moved demos 1 and 5 from a false *Non-compliant* to the correct *Compliant*. | `metriguard/perception/ocr_correction.py` |
+| 🛡️ **Reliability gate** | Scores how much of the OCR output reads as plausible label text. Below the threshold (`OCR_PLAUSIBILITY_MIN`, default 45%), no finding of non-compliance is asserted: failures become review items and the verdict is **Inconclusive, re-photograph**. An unreadable photo is never evidence that a declaration is absent. | `metriguard/pipeline.py` |
+| 🗂️ **Real-products dataset** | `import_json_front.py` / `import_json_back.py` download about 200 real photographs of Indian packaged products, with crowd-sourced ground truth, from Open Food Facts at full resolution. Any of them can be loaded into a live inspection, and the result is checked against the ground truth. | *New Inspection → Real products dataset* |
+| 🧪 **Field benchmark** | Runs the live pipeline over the whole dataset and reports readability, brand recall, net-quantity accuracy, reliability-gate behaviour and panel coverage. It includes an **A/B comparison of OCR engines** and a product gallery. Results are cached incrementally by image hash. | *Intelligence → Field Benchmark*, `scripts/run_benchmark.py` |
+| 🛰️ **Pluggable OCR engines** | The custom MLP engine stays the default (offline, trained from scratch). RapidOCR (PP-OCR) is an optional extra that is far more robust on real phone photos. You choose per inspection; the rule engine is identical either way. | `metriguard/perception/ocr_engine.py`, `requirements-extras.txt` |
+| 🛠️ **Fix-it simulator** | Tick the findings a manufacturer would fix to see the re-computed score and verdict, per-finding point gains, and suggested corrective wording. It also auto-drafts a compliant declaration block (PNG/TXT), computing the **unit sale price** from the detected MRP and quantity. | *New Inspection → Fix-it Simulator* |
+| 📡 **Risk radar** | Risk-based inspection targeting. Manufacturers are ranked by compliance gap, severity, repeat breaches of the same rule and recency, with an explainable "why" for each entity and a priority queue. | *Intelligence → Risk Radar* |
+| 🎨 **New interface** | Landing page with one-click role access, a dark institutional sidebar, score-ring verdicts, a live pipeline stepper, panel-coverage and reliability insight cards, and a refreshed visual system. | `metriguard/ui/` |
 
 ---
 
@@ -72,26 +89,44 @@ officer decide.
 ## 3. Quick start (60 seconds)
 
 ```bash
-git clone https://github.com/Shreyas-learn/metriguard-ai.git
-cd metriguard-ai
+git clone https://github.com/angadgota01/Metriguard-AI.git
+cd Metriguard-AI
 
-python3.14 -m venv venv
+python3.14 -m venv venv           # or: uv venv --python 3.14 venv
 source venv/bin/activate          # Windows: venv\Scripts\activate
 
 pip install -r requirements.txt
 streamlit run app.py
 ```
 
-Open <http://localhost:8501>, click **Sign in as Inspector**, go to
-**🔍 New Inspection → 🎬 Demonstration scenarios**, load **Demo 2 — Missing mandatory
-declarations**, and press **▶ Analyse**.
+Open <http://localhost:8501> and click **🧑‍💼 Inspector** under *One-click demo access*.
+Then go to **🔍 New Inspection → 🎬 Demonstration scenarios**, load **Demo 2: Missing
+mandatory declarations**, and press **▶ Analyse**. Afterwards, open the **🛠️ Fix-it
+Simulator** tab.
 
 You will see live OCR, extracted declarations, the rules that applied, the findings
-raised, and an evidence crop for each one — in about half a second.
+raised, and an evidence crop for each one, in about half a second.
 
 > **No API key or pretrained external models required.** Both the character OCR model
 > and the field-retrieval model are custom-trained locally from scratch and run
 > completely offline.
+
+### Optional: real products, second OCR engine, field benchmark
+
+```bash
+# Optional pretrained OCR engine (--no-deps is required, see the file header)
+pip install --no-deps -r requirements-extras.txt
+
+# Download ~200 real Indian packaged-product photos from Open Food Facts
+python import_json_front.py
+python import_json_back.py
+
+# Pre-compute the field benchmark for both engines (or run it from the UI)
+python scripts/run_benchmark.py --engine custom --engine rapidocr
+```
+
+Then open **Intelligence → 🧪 Field Benchmark**, or load any real product from
+**New Inspection → 🗂️ Real products dataset**.
 
 ---
 
@@ -667,7 +702,7 @@ public URL like `https://metriguard-ai.streamlit.app`.
 env -u PYTHONPATH venv/bin/python -m pytest tests/ -v
 ```
 
-**197 tests, all passing**, in ~20 seconds.
+**233 tests, all passing**, in ~20 seconds.
 
 | Module | Tests | Covers |
 | --- | --- | --- |
@@ -727,7 +762,8 @@ metriguard-ai/
 │   │
 │   ├── perception/
 │   │   ├── preprocessing.py        # Resize, deskew, enhance + inverse transform
-│   │   ├── ocr_engine.py           # CustomMlOcrEngine abstraction
+│   │   ├── ocr_engine.py           # Engine abstraction: custom MLP + optional RapidOCR
+│   │   ├── ocr_correction.py       # Domain-lexicon OCR repair + text plausibility (gate)
 │   │   └── quality.py              # Blur, contrast, brightness, skew, contrast
 │   │
 │   ├── interpretation/
@@ -743,7 +779,13 @@ metriguard-ai/
 │   │   ├── applicability.py        # Which rules apply, and why
 │   │   ├── validators.py           # One deterministic function per rule
 │   │   ├── engine.py               # Loader, evaluator, DB mirror
-│   │   └── scoring.py              # Transparent published methodology
+│   │   ├── scoring.py              # Transparent published methodology
+│   │   ├── remediation.py          # Fix-it simulator: what-if score + drafted wording
+│   │   └── risk.py                 # Explainable risk-based inspection targeting
+│   │
+│   ├── dataset/
+│   │   ├── off_dataset.py          # Open Food Facts India loader, ground-truth matching
+│   │   └── benchmark.py            # Incremental field benchmark over real photos
 │   │
 │   ├── vision/
 │   │   ├── font_analysis.py        # Rule 7 Table-I + honest calibration

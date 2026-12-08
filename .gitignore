@@ -28,10 +28,14 @@ htmlcov/
 # ---- Runtime data (generated) ----
 data/*.db
 data/*.db-journal
+data/*.db-shm
+data/*.db-wal
 data/*.sqlite3
 data/uploads/
 data/exports/
 data/generated/
+data/benchmark/
+data/backup/
 
 # ---- OS / IDE ----
 .DS_Store

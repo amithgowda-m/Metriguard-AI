@@ -9,6 +9,7 @@ Demonstrates the full chain in one page:
 from __future__ import annotations
 
 import time
+from html import escape as _e
 
 import streamlit as st
 
@@ -34,6 +35,14 @@ from metriguard.vision.readability import READABILITY_DISCLAIMER
 SESSION_UPLOADS = "mg_pending_uploads"
 SESSION_CALIBRATION = "mg_pending_calibration"
 SESSION_SCENARIO = "mg_pending_scenario"
+
+
+@st.cache_data(show_spinner=False, max_entries=512)
+def _thumb(path: str) -> bytes:
+    from metriguard.dataset.off_dataset import thumbnail
+    from pathlib import Path as _P
+
+    return thumbnail(_P(path))
 
 user = current_user()
 
@@ -80,11 +89,13 @@ def stage(new: list[UploadedImage], *, replace: bool = False) -> int:
         added += 1
 
     st.session_state[SESSION_UPLOADS] = current
+    st.session_state.pop("mg_dataset_truth", None)
     return added
 
 
-tab_upload, tab_camera, tab_demo = st.tabs(
-    ["📤 Upload images", "📸 Take a photo", "🎬 Demonstration scenarios"]
+tab_upload, tab_camera, tab_demo, tab_dataset = st.tabs(
+    ["📤 Upload images", "📸 Take a photo", "🎬 Demonstration scenarios",
+     "🗂️ Real products dataset"]
 )
 
 with tab_upload:
@@ -260,9 +271,74 @@ with tab_demo:
                     st.session_state[SESSION_SCENARIO] = scenario.key
                     st.rerun()
 
-            thumbs = st.columns(len(scenario.images))
+            thumbs = st.columns(max(3, len(scenario.images)))
             for col, (name, category, data) in zip(thumbs, scenario.images):
                 col.image(data, caption=f"{category.label} · {name}", use_container_width=True)
+
+with tab_dataset:
+    from metriguard.dataset.off_dataset import load_dataset
+
+    dataset_items = load_dataset()
+    if not dataset_items:
+        st.info(
+            "No real-product dataset found. Run `python import_json_front.py` and "
+            "`python import_json_back.py` from the project root to download real "
+            "Indian packaged-commodity photographs from Open Food Facts.",
+            icon="🗂️",
+        )
+    else:
+        st.caption(
+            f"{len(dataset_items)} real photographs of Indian packaged products "
+            "(Open Food Facts, crowd-sourced, ODbL). Pick one to run it through the "
+            "same live pipeline. Each record carries ground truth for brand and net "
+            "quantity, so you can check what the system read against it."
+        )
+        f_col, p_col = st.columns([2.2, 1])
+        query = f_col.text_input(
+            "Search products", placeholder="e.g. Parle, Britannia, biscuit, 200 g",
+            key="ds_query",
+        )
+        panel_filter = p_col.selectbox(
+            "Panel", ["All", "Back of pack", "Front / packaging"], key="ds_panel"
+        )
+        pool = [
+            it for it in dataset_items
+            if (not query or query.lower() in f"{it.title} {it.net_quantity}".lower())
+            and (
+                panel_filter == "All"
+                or (panel_filter == "Back of pack") == (it.panel == "back")
+            )
+        ]
+        st.caption(f"{len(pool)} matching photograph(s) · showing the first 12")
+        for row_start in range(0, min(12, len(pool)), 4):
+            cols = st.columns(4)
+            for col, it in zip(cols, pool[row_start:row_start + 4]):
+                with col:
+                    st.image(_thumb(str(it.image_path)), use_container_width=True)
+                    st.markdown(
+                        f"<div class='mg-gcard'><div class='mg-gtitle'>{_e(it.title)}</div>"
+                        f"<div class='mg-gmeta'>{'Back of pack' if it.panel == 'back' else 'Front'}"
+                        f" · truth: {_e(it.net_quantity or '—')}</div></div>",
+                        unsafe_allow_html=True,
+                    )
+                    if st.button("Load", key=f"ds_load_{it.item_id}", use_container_width=True):
+                        stage(
+                            [UploadedImage(
+                                filename=it.filename,
+                                data=it.image_path.read_bytes(),
+                                category=(
+                                    ImageCategory.BACK if it.panel == "back"
+                                    else ImageCategory.FRONT
+                                ),
+                            )],
+                            replace=True,
+                        )
+                        st.session_state[SESSION_SCENARIO] = ""
+                        st.session_state["mg_dataset_truth"] = {
+                            "title": it.title, "brand": it.brand,
+                            "net_quantity": it.net_quantity,
+                        }
+                        st.rerun()
 
 uploads: list[UploadedImage] = st.session_state.get(SESSION_UPLOADS, [])
 
@@ -279,7 +355,7 @@ if not uploads:
 # --------------------------------------------------------------------------- #
 st.markdown(f"##### Images staged for this inspection ({len(uploads)})")
 
-preview_cols = st.columns(min(4, len(uploads)))
+preview_cols = st.columns(4)
 for i, upload in enumerate(uploads):
     with preview_cols[i % len(preview_cols)]:
         st.image(upload.data, use_container_width=True)
@@ -334,6 +410,36 @@ with opt_left:
         st.caption(
             "🔌 LLM assist is not configured. All extraction runs on the "
             "deterministic regex/NLP engine — the system is fully functional without it."
+        )
+
+    from metriguard.core.config import get_settings as _gs
+    from metriguard.perception.ocr_engine import available_engines
+
+    engines = available_engines()
+    engine_keys = list(engines)
+    default_key = _gs().ocr_engine if _gs().ocr_engine in engines else "custom"
+    engine_key = st.radio(
+        "OCR engine",
+        engine_keys,
+        index=engine_keys.index(st.session_state.get("mg_engine_key", default_key))
+        if st.session_state.get("mg_engine_key", default_key) in engine_keys else 0,
+        format_func=lambda k: {
+            "custom": "🧠 Custom MLP (trained from scratch, offline)",
+            "rapidocr": "🛰️ RapidOCR PP-OCR (pretrained, best on real photos)",
+        }.get(k, engines[k]),
+        horizontal=False,
+        help=(
+            "The custom engine is the project's own model, trained on synthetic glyphs. "
+            "It is excellent on clean, flat labels. The optional pretrained engine is far "
+            "more robust on real phone photographs. Either way, the reliability gate "
+            "stops unreadable OCR from producing accusations."
+        ),
+    )
+    st.session_state["mg_engine_key"] = engine_key
+    if len(engines) == 1:
+        st.caption(
+            "Install `requirements-extras.txt` to enable the optional RapidOCR engine "
+            "for real-world photographs."
         )
 
 with opt_right:
@@ -434,15 +540,25 @@ if clear_col.button("Clear", use_container_width=True):
         st.session_state.pop(key, None)
     st.rerun()
 
+# Always created so the element tree stays stable across reruns; otherwise the
+# results tabs below would reset to the first tab on the next interaction.
+stepper = st.empty()
+if not run_clicked and st.session_state.get("mg_stepper_detail") and st.session_state.get(
+    "mg_active_result"
+):
+    stepper.markdown(
+        c.pipeline_stepper(done_through=5, detail=st.session_state["mg_stepper_detail"]),
+        unsafe_allow_html=True,
+    )
+
 if run_clicked:
-    progress = st.progress(0.0, text="Loading OCR engine…")
+    stepper.markdown(c.pipeline_stepper(active=0), unsafe_allow_html=True)
     try:
-        engine = get_ocr_engine()
-    except RuntimeError as exc:
+        engine = get_ocr_engine(engine_key)
+    except Exception as exc:
         st.error(f"The OCR engine could not be started: {exc}", icon="🚫")
         st.stop()
 
-    progress.progress(0.2, text="Preprocessing images and running OCR…")
     started = time.perf_counter()
     outcome = run_inspection(
         uploads,
@@ -451,15 +567,30 @@ if run_clicked:
         use_llm=use_llm,
         demo_scenario=st.session_state.get(SESSION_SCENARIO, ""),
     )
-    progress.progress(0.85, text="Evaluating compliance rules…")
+    elapsed = time.perf_counter() - started
+    regions = sum(len(p.ocr.boxes) for p in outcome.pages)
+    applicable = len(outcome.engine_result.applicable)
+    detail = {
+        0: f"{regions} text regions",
+        1: f"{len(outcome.ocr_corrections)} repairs",
+        2: f"{len(outcome.extraction.fields)} declarations",
+        3: f"{applicable} rules apply",
+        4: f"{len(outcome.engine_result.findings)} findings",
+        5: f"{elapsed:.2f}s · reliability {outcome.reliability:.0%}",
+    }
+    for i in range(6):
+        stepper.markdown(
+            c.pipeline_stepper(active=i + 1, done_through=i, detail=detail),
+            unsafe_allow_html=True,
+        )
+        time.sleep(0.12)
+    st.session_state["mg_stepper_detail"] = detail
 
     outcome.reference = ""
     set_active_result(outcome)
+    st.session_state.pop("mg_saved_reference", None)
     st.session_state["mg_pending_location"] = location
     st.session_state["mg_pending_remarks"] = remarks
-    progress.progress(1.0, text=f"Complete in {time.perf_counter() - started:.1f}s")
-    time.sleep(0.25)
-    progress.empty()
 
 outcome = st.session_state.get("mg_active_result")
 if outcome is None:
@@ -499,16 +630,97 @@ c.verdict_banner(
 
 st.write("")
 c.metric_row([
-    ("Checks passed", counts["pass"], "Applicable rules satisfied", result_color("PASS")),
-    ("Checks failed", counts["fail"], "Deterministic rule failures", result_color("FAIL")),
+    ("Checks passed", counts["pass"], "Applicable rules satisfied", result_color("PASS"), "✅"),
+    ("Checks failed", counts["fail"], "Deterministic rule failures", result_color("FAIL"), "⛔"),
     ("Require review", counts["review"], "Referred to the inspector",
-     result_color("REQUIRES_HUMAN_REVIEW")),
+     result_color("REQUIRES_HUMAN_REVIEW"), "⚖️"),
     ("Not applicable", counts["na"], "Excluded by the applicability engine",
-     result_color("NOT_APPLICABLE")),
-    ("OCR confidence",
-     f"{max((p.ocr.mean_confidence for p in outcome.pages), default=0):.0%}",
-     "Mean across recognised text", BRAND),
+     result_color("NOT_APPLICABLE"), "➖"),
+    ("OCR reliability", f"{outcome.reliability:.0%}",
+     "Plausible label text (reliability gate input)",
+     "#1F7A4D" if outcome.reliability >= 0.75
+     else "#B88400" if outcome.reliability >= 0.45 else "#B3261E", "🛡️"),
 ])
+
+from metriguard.dataset.off_dataset import classify_panel
+
+panel_types = [
+    f"{p.upload.category.label}: {classify_panel(p.ocr.full_text, p.ocr.plausibility)}"
+    for p in outcome.pages
+]
+strip = st.columns([1.2, 1, 1.3])
+with strip[0]:
+    c.insight(
+        "OCR engine",
+        f"<b>{outcome.ocr_engine or '—'}</b><br>"
+        f"<span style='color:#5B6472'>{sum(len(p.ocr.boxes) for p in outcome.pages)} text "
+        f"regions · {outcome.processing_ms} ms</span>",
+    )
+with strip[1]:
+    c.insight(
+        "Domain OCR repair",
+        f"<b>{len(outcome.ocr_corrections)} correction(s)</b><br>"
+        f"<span style='color:#5B6472'>Legal-Metrology lexicon, raw text kept for audit</span>",
+    )
+with strip[2]:
+    c.insight(
+        "Panel coverage",
+        "<br>".join(panel_types)
+        + "<br><span style='color:#5B6472'>Absent declarations only count if the "
+          "panel carrying them was photographed.</span>",
+    )
+
+if outcome.reliability_gate_tripped:
+    st.error(
+        f"**Reliability gate engaged.** Only {outcome.reliability:.0%} of the recognised "
+        "text reads as plausible label wording, so this photograph cannot support a finding "
+        "of non-compliance. Every failure has been referred for human review and the verdict "
+        "is *Inconclusive*. Re-photograph the declaration panel square-on, in even light, "
+        "filling the frame"
+        + (", or switch to the RapidOCR engine for real-world photographs." if
+           engine_key == "custom" and "rapidocr" in engines else "."),
+        icon="🛡️",
+    )
+
+from metriguard.dataset.off_dataset import PANEL_DECLARATION
+
+absence_fails = [
+    e for e in outcome.engine_result.failures
+    if (e.outcome.detected or "").lower().startswith("not found")
+]
+if absence_fails and not outcome.reliability_gate_tripped and not any(
+    PANEL_DECLARATION in pt for pt in panel_types
+):
+    st.warning(
+        f"**Coverage check.** {len(absence_fails)} finding(s) are based on a declaration "
+        "being *absent*, but none of the supplied photographs looks like the panel that "
+        "normally carries the statutory declarations (MRP, net quantity, manufacturer, "
+        "dates). Absence findings assume the whole package was photographed. Add the back "
+        "or side panel before relying on them.",
+        icon="🧭",
+    )
+
+truth = st.session_state.get("mg_dataset_truth")
+if truth:
+    from metriguard.dataset.off_dataset import brand_found, quantity_matches
+
+    netq = outcome.extraction.value_of(DF.NET_QUANTITY)
+    q_ok = quantity_matches(netq, truth["net_quantity"])
+    b_ok = brand_found("\n".join(p.ocr.full_text for p in outcome.pages), truth["brand"])
+
+    def _tick(v):
+        return "✅" if v else ("—" if v is None else "❌")
+
+    st.markdown(
+        f"""<div class="mg-card mg-card--accent" style="margin-top:10px">
+        <b>Ground truth check · {_e(truth['title'])}</b>
+        <div style="font-size:.82rem;color:#5B6472;margin-top:4px;line-height:1.8">
+        {_tick(b_ok)} Brand <b>{_e(truth['brand'] or '—')}</b> read on the photo &nbsp;·&nbsp;
+        {_tick(q_ok)} Net quantity truth <b>{_e(truth['net_quantity'] or '—')}</b>
+        vs extracted <b>{_e(netq or 'not found')}</b>
+        </div></div>""",
+        unsafe_allow_html=True,
+    )
 
 tabs = st.tabs([
     "📊 Summary",
@@ -516,6 +728,7 @@ tabs = st.tabs([
     "🔬 OCR Evidence",
     "📜 Rules Applied",
     "🚨 Findings & Evidence Chain",
+    "🛠️ Fix-it Simulator",
     "🛒 Cross-source",
 ])
 
@@ -585,6 +798,23 @@ with tabs[0]:
             )
             for issue in q.issues:
                 st.caption(f"• {issue}")
+
+    if outcome.ocr_corrections:
+        st.divider()
+        st.markdown("**Domain OCR repair**")
+        st.caption(
+            "OCR slips repaired against the closed vocabulary of Legal Metrology "
+            "declarations before any rule ran. Brand names, addresses and numbers are "
+            "never rewritten; the raw reading is preserved for audit."
+        )
+        st.markdown(
+            " ".join(
+                f"<span class='mg-diff-old'>{_e(old)}</span> → "
+                f"<span class='mg-diff-new'>{_e(new)}</span>&nbsp;&nbsp;"
+                for old, new in outcome.ocr_corrections[:24]
+            ),
+            unsafe_allow_html=True,
+        )
 
     if outcome.llm.used:
         st.divider()
@@ -738,12 +968,18 @@ with tabs[2]:
                 caption="Evidence crop from the original photograph",
                 use_container_width=True,
             )
+            raw_html = (
+                f"<div style='font-size:.76rem;margin:-4px 0 8px 0'>Raw OCR: "
+                f"<span class='mg-diff-old'>{_e(box.raw_text)}</span> → repaired by the "
+                f"domain lexicon</div>"
+                if box.was_corrected else ""
+            )
             st.markdown(
                 f"""<div class="mg-card">
                 <div style="font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;
                             color:{MUTED};font-weight:650">Recognised text</div>
                 <div style="font-size:1rem;font-weight:650;margin:4px 0 9px 0">
-                    {box.text}</div>
+                    {_e(box.text)}</div>{raw_html}
                 <div style="font-size:.78rem;color:{MUTED};line-height:1.7">
                     Bounding box (original): {original_bbox}<br>
                     Character height: {box.char_height_px:.1f} px<br>
@@ -923,9 +1159,114 @@ with tabs[4]:
                         st.json(ev.outcome.details)
 
 # --------------------------------------------------------------------------- #
-# Cross-source
+# Fix-it simulator
 # --------------------------------------------------------------------------- #
 with tabs[5]:
+    from metriguard.compliance.remediation import (
+        draft_declaration_block, render_draft_png, score_gains, simulate, suggest_fix,
+    )
+
+    c.section_header(
+        "What would it take to pass?",
+        "Tick the findings the manufacturer fixes. The score is recomputed with the same "
+        "published methodology, and corrective wording is drafted for each item. This is "
+        "advisory only: recorded findings are never changed.",
+        kicker="Fix-it simulator",
+    )
+
+    if not findings:
+        st.success("Nothing to fix. Every applicable check passed.", icon="🎉")
+    else:
+        gains = dict(score_gains(outcome))
+        sim_left, sim_right = st.columns([1.35, 1], gap="large")
+        with sim_left:
+            b1, b2 = st.columns(2)
+            if b1.button("Select all", use_container_width=True, key="fix_all"):
+                for ev in findings:
+                    st.session_state[f"fix_{ev.rule_id}"] = True
+            if b2.button("Clear", use_container_width=True, key="fix_none"):
+                for ev in findings:
+                    st.session_state[f"fix_{ev.rule_id}"] = False
+
+            fixed: set[str] = set()
+            for ev in findings:
+                with st.container(border=True):
+                    top = st.columns([3.2, 1])
+                    with top[0]:
+                        if st.checkbox(
+                            f"**{ev.rule_id}** · {ev.title}", key=f"fix_{ev.rule_id}"
+                        ):
+                            fixed.add(ev.rule_id)
+                    with top[1]:
+                        st.markdown(
+                            c.severity_badge(ev.severity.value)
+                            + f"<div style='font-size:.72rem;color:#1F7A4D;font-weight:700;"
+                              f"margin-top:4px'>+{max(0.0, gains.get(ev.rule_id, 0)):.1f} pts</div>",
+                            unsafe_allow_html=True,
+                        )
+                    st.markdown(
+                        f"<div style='font-size:.78rem;color:{MUTED}'>Detected: "
+                        f"<span class='mg-diff-old'>{_e((ev.outcome.detected or 'nothing')[:90])}</span>"
+                        f"<br>Suggested: <span class='mg-diff-new'>{_e(suggest_fix(ev, outcome))}</span>"
+                        "</div>",
+                        unsafe_allow_html=True,
+                    )
+
+        with sim_right:
+            projected = simulate(outcome, fixed)
+            delta = projected.overall - outcome.score.overall
+            st.plotly_chart(
+                charts.what_if_gauge(outcome.score.overall, projected.overall),
+                use_container_width=True,
+            )
+            st.markdown(
+                f"""<div class="mg-card" style="text-align:center">
+                <div style="font-size:.7rem;font-weight:800;letter-spacing:.12em;color:{MUTED}">
+                    PROJECTED VERDICT</div>
+                <div style="margin:6px 0">{c.verdict_badge(outcome.verdict.value)}
+                    &nbsp;→&nbsp; {c.verdict_badge(projected.verdict.value)}</div>
+                <div style="font-size:.82rem;color:{MUTED}">{len(fixed)} of {len(findings)}
+                    finding(s) remedied · <b style="color:#1F7A4D">{delta:+.1f} points</b></div>
+                </div>""",
+                unsafe_allow_html=True,
+            )
+            if not fixed:
+                st.caption("Tick findings on the left to see the projected outcome.")
+            elif projected.verdict.value == "COMPLIANT":
+                st.success("With these corrections the label would screen as compliant.", icon="✅")
+
+        st.divider()
+        c.section_header(
+            "Drafted compliant declaration block",
+            "Values that already passed are reused; the unit sale price is computed from "
+            "the detected MRP and net quantity; everything else is a marked placeholder.",
+        )
+        draft = draft_declaration_block(outcome, check_by_field)
+        d_left, d_right = st.columns([1.1, 1], gap="large")
+        with d_left:
+            png = render_draft_png(draft)
+            st.image(png, use_container_width=True)
+        with d_right:
+            text_block = "\n".join(line.text for line in draft)
+            st.code(text_block, language=None)
+            dl1, dl2 = st.columns(2)
+            dl1.download_button(
+                "⬇️ Draft (.txt)", text_block.encode("utf-8"),
+                file_name="declaration_draft.txt", use_container_width=True,
+            )
+            dl2.download_button(
+                "⬇️ Draft (.png)", png, file_name="declaration_draft.png",
+                mime="image/png", use_container_width=True, type="primary",
+            )
+            st.caption(
+                "Advisory draft. The wording follows Rule 6 of the LMPC Rules, 2011 as "
+                "encoded in the rule repository; verify against the Gazette text before printing."
+            )
+
+# --------------------------------------------------------------------------- #
+# Cross-source
+# --------------------------------------------------------------------------- #
+with tabs[6]:
     st.markdown("#### Package versus e-commerce listing")
 
     if outcome.comparison is None:

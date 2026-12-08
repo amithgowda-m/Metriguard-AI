@@ -27,39 +27,39 @@ def masthead(title: str, subtitle: str = "", chips: list[str] | None = None) -> 
             + "</div>"
         )
     st.markdown(
-        f"""<div class="mg-masthead">
-            <h1>{_esc(title)}</h1>
-            <p>{_esc(subtitle or APP_TAGLINE)}</p>
-            {chip_html}
-        </div>""",
+        f'<div class="mg-masthead"><h1>{_esc(title)}</h1>'
+        f"<p>{_esc(subtitle or APP_TAGLINE)}</p>{chip_html}</div>",
         unsafe_allow_html=True,
     )
 
 
 def metric_card(
-    label: str, value, help_text: str = "", color: str = BRAND
+    label: str, value, help_text: str = "", color: str = BRAND, icon: str = ""
 ) -> None:
     """A single KPI tile."""
     help_html = (
         f'<div class="mg-metric-help">{_esc(help_text)}</div>' if help_text else ""
     )
+    icon_html = f'<div class="mg-metric-icon">{_esc(icon)}</div>' if icon else ""
+    # Built on one line: an empty interpolation on its own line would end the
+    # HTML block and Markdown would render the indented remainder as code.
     st.markdown(
-        f"""<div class="mg-metric" style="--mg-metric-color:{color}">
-            <div class="mg-metric-value" style="color:{color}">{_esc(value)}</div>
-            <div class="mg-metric-label">{_esc(label)}</div>
-            {help_html}
-        </div>""",
+        f'<div class="mg-metric" style="--mg-metric-color:{color}">{icon_html}'
+        f'<div class="mg-metric-value" style="color:{color}">{_esc(value)}</div>'
+        f'<div class="mg-metric-label">{_esc(label)}</div>{help_html}</div>',
         unsafe_allow_html=True,
     )
 
 
-def metric_row(items: list[tuple[str, object, str, str]]) -> None:
-    """Render KPI tiles as (label, value, help, color) across equal columns."""
+def metric_row(items: list[tuple]) -> None:
+    """Render KPI tiles as (label, value, help, color[, icon]) across equal columns."""
     if not items:
         return
-    for col, (label, value, help_text, color) in zip(st.columns(len(items)), items):
+    for col, item in zip(st.columns(len(items)), items):
+        label, value, help_text, color = item[:4]
+        icon = item[4] if len(item) > 4 else ""
         with col:
-            metric_card(label, value, help_text, color)
+            metric_card(label, value, help_text, color, icon)
 
 
 def badge(text: str, color: str, outline: bool = False) -> str:
@@ -95,15 +95,24 @@ def verdict_banner(
     value = verdict.value if isinstance(verdict, ComplianceVerdict) else verdict
     label = value.replace("_", " ").title()
     colour = verdict_color(value)
+    icon = {
+        "COMPLIANT": "✓", "NON_COMPLIANT": "✕", "REVIEW_REQUIRED": "⚑",
+        "INCONCLUSIVE": "?",
+    }.get(value, "•")
     st.markdown(
-        f"""<div class="mg-verdict" style="background:{colour}">
-            <div>
-                <div class="mg-verdict-label">{_esc(label)}</div>
-                <div class="mg-verdict-sub">{_esc(subtitle)}</div>
+        f"""<div class="mg-verdict"
+                 style="background:linear-gradient(120deg,{colour} 0%,{colour}E6 60%,{colour}CC 100%)">
+            <div style="display:flex;align-items:center;gap:18px;position:relative;z-index:1">
+                <div style="width:52px;height:52px;border-radius:14px;background:rgba(255,255,255,.16);
+                            display:grid;place-items:center;font-size:1.6rem;font-weight:800">{icon}</div>
+                <div>
+                    <div class="mg-verdict-kicker">Screening verdict</div>
+                    <div class="mg-verdict-label">{_esc(label)}</div>
+                    <div class="mg-verdict-sub">{_esc(subtitle)}</div>
+                </div>
             </div>
-            <div style="text-align:right">
-                <div class="mg-verdict-score">{score:.0f}<small> / 100</small></div>
-                <div class="mg-verdict-sub">Compliance indicator</div>
+            <div class="mg-ring" style="--p:{max(0.0, min(100.0, score)):.0f}">
+                <span>{score:.0f}<small>OF 100</small></span>
             </div>
         </div>""",
         unsafe_allow_html=True,
@@ -133,8 +142,7 @@ def declaration_row(
             <div class="mg-decl-icon" style="color:{colour}">{icon}</div>
             <div style="flex:1;min-width:0">
                 <div class="mg-decl-name">{_esc(name)}</div>
-                <div class="mg-decl-value">{_esc(value) or "<em>Not detected</em>"}</div>
-                {detail_html}
+                <div class="mg-decl-value">{_esc(value) or "<em>Not detected</em>"}</div>{detail_html}
             </div>
         </div>""",
         unsafe_allow_html=True,
@@ -230,4 +238,75 @@ def app_footer() -> None:
         f"{APP_NAME} · Automated screening support for the Legal Metrology "
         "(Packaged Commodities) Rules, 2011. Findings are indicative and do not "
         "constitute a legal determination. The Gazette text of the Act and Rules prevails."
+    )
+
+
+# --------------------------------------------------------------------------- #
+# Newer building blocks
+# --------------------------------------------------------------------------- #
+#: Stages of the live analysis pipeline, as shown in the stepper.
+PIPELINE_STAGES = (
+    ("01", "Perception", "Preprocess + OCR"),
+    ("02", "Correction", "Domain lexicon repair"),
+    ("03", "Interpretation", "Extract declarations"),
+    ("04", "Applicability", "Which rules apply"),
+    ("05", "Validation", "Deterministic checks"),
+    ("06", "Evidence", "Score + reliability gate"),
+)
+
+
+def pipeline_stepper(active: int = -1, done_through: int = -1, detail: dict | None = None) -> str:
+    """HTML for the pipeline stepper. ``active`` animates, ``done_through`` is ticked."""
+    detail = detail or {}
+    cells = []
+    for i, (k, title, desc) in enumerate(PIPELINE_STAGES):
+        cls = "mg-step"
+        if i <= done_through:
+            cls += " is-done"
+        elif i == active:
+            cls += " is-run"
+        mark = "✓ " if i <= done_through else ""
+        cells.append(
+            f'<div class="{cls}"><div class="mg-step-k">{mark}Stage {k}</div>'
+            f'<div class="mg-step-t">{_esc(title)}</div>'
+            f'<div class="mg-step-d">{_esc(detail.get(i, desc))}</div></div>'
+        )
+    return f'<div class="mg-stepper" style="--n:{len(PIPELINE_STAGES)}">{"".join(cells)}</div>'
+
+
+def insight(kicker: str, body_html: str) -> None:
+    """A small highlighted insight card (body is trusted HTML built by the caller)."""
+    st.markdown(
+        f'<div class="mg-insight"><b class="k">{_esc(kicker)}</b>{body_html}</div>',
+        unsafe_allow_html=True,
+    )
+
+
+def feature(icon: str, title: str, body: str, new: bool = False) -> None:
+    tag = '<span class="mg-new">NEW</span>' if new else ""
+    st.markdown(
+        f"""<div class="mg-feature">
+            <div class="mg-feature-icon">{_esc(icon)}</div>
+            <div class="mg-feature-title">{_esc(title)}{tag}</div>
+            <div class="mg-feature-body">{_esc(body)}</div>
+        </div>""",
+        unsafe_allow_html=True,
+    )
+
+
+def section_header(title: str, caption: str = "", kicker: str = "") -> None:
+    kick = (
+        f'<div style="font-size:.66rem;font-weight:800;letter-spacing:.14em;'
+        f'text-transform:uppercase;color:{BRAND};margin-bottom:2px">{_esc(kicker)}</div>'
+        if kicker else ""
+    )
+    cap = (
+        f'<div style="font-size:.84rem;color:{MUTED};margin-top:2px">{_esc(caption)}</div>'
+        if caption else ""
+    )
+    st.markdown(
+        f'<div style="margin:6px 0 10px 0">{kick}'
+        f'<div style="font-size:1.12rem;font-weight:800;color:#0F172A;letter-spacing:-.015em">'
+        f"{_esc(title)}</div>{cap}</div>",
+        unsafe_allow_html=True,
     )

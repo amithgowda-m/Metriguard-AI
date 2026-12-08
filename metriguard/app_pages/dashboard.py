@@ -53,34 +53,89 @@ if summary["total"] == 0:
 # --------------------------------------------------------------------------- #
 c.metric_row([
     ("Total inspections", summary["total"],
-     f"{summary['last_7_days']} in the last 7 days", BRAND),
+     f"{summary['last_7_days']} in the last 7 days", BRAND, "🔍"),
     ("Compliant", summary["compliant"],
      f"{summary['compliant'] / summary['total']:.0%} of inspections",
-     verdict_color("COMPLIANT")),
+     verdict_color("COMPLIANT"), "✅"),
     ("Non-compliant", summary["non_compliant"],
      f"{summary['non_compliant'] / summary['total']:.0%} of inspections",
-     verdict_color("NON_COMPLIANT")),
+     verdict_color("NON_COMPLIANT"), "⛔"),
     ("Pending review", summary["pending_review"],
-     "Findings awaiting an inspector decision", verdict_color("REVIEW_REQUIRED")),
+     "Findings awaiting an inspector decision", verdict_color("REVIEW_REQUIRED"), "⚖️"),
     ("Critical / high", summary["high_severity"],
-     "High-severity findings raised", severity_color("CRITICAL")),
+     "High-severity findings raised", severity_color("CRITICAL"), "🚨"),
 ])
 
 st.write("")
 c.metric_row([
     ("Mean compliance indicator", f"{summary['avg_score']:.0f}",
-     "Across all inspections", BRAND),
+     "Across all inspections", BRAND, "📈"),
     ("Total findings", summary["total_violations"],
-     f"{summary['confirmed']} confirmed by an inspector", severity_color("HIGH")),
+     f"{summary['confirmed']} confirmed by an inspector", severity_color("HIGH"), "🧾"),
     ("Products tracked", summary["products"],
-     "Distinct products in the repository", "#1D4ED8"),
+     "Distinct products in the repository", "#1D4ED8", "📦"),
     ("Mean analysis time", f"{summary['avg_processing_ms'] / 1000:.1f}s",
-     "OCR through to rule evaluation", "#0891B2"),
+     "OCR through to rule evaluation", "#0891B2", "⚡"),
 ])
 
 if include_demo and bool(insp["is_demo"].any()):
     st.write("")
     c.demo_banner()
+
+# --------------------------------------------------------------------------- #
+# Live insights
+# --------------------------------------------------------------------------- #
+from html import escape as _e  # noqa: E402
+
+from metriguard.compliance.risk import risk_table  # noqa: E402
+
+st.write("")
+ins = st.columns(3)
+risk = risk_table(insp, viol)
+with ins[0]:
+    if not risk.empty:
+        top = risk.iloc[0]
+        c.insight(
+            "Highest-risk entity",
+            f"<b>{_e(top['entity'])}</b> · risk {top['risk_score']:.0f}/100 "
+            f"({top['risk_band']})<br><span style='color:#5B6472'>{_e(top['why'])}</span>",
+        )
+    else:
+        c.insight("Highest-risk entity", "No history yet.")
+    if st.button("Open Risk Radar →", use_container_width=True, key="dash_risk"):
+        st.switch_page("metriguard/app_pages/risk.py")
+with ins[1]:
+    if not viol.empty:
+        top_rule = viol["rule_id"].value_counts()
+        rid = top_rule.index[0]
+        title = viol.loc[viol["rule_id"] == rid, "rule_title"].iloc[0]
+        c.insight(
+            "Most-breached requirement",
+            f"<b>{_e(rid)}</b> · {_e(title)}<br><span style='color:#5B6472'>"
+            f"{int(top_rule.iloc[0])} finding(s), {top_rule.iloc[0] / len(viol):.0%} of all</span>",
+        )
+    else:
+        c.insight("Most-breached requirement", "No findings recorded.")
+    if st.button("Open violations →", use_container_width=True, key="dash_viol"):
+        st.switch_page("metriguard/app_pages/violations.py")
+with ins[2]:
+    from metriguard.dataset.benchmark import results_frame, summarise  # noqa: E402
+
+    bench = {k: summarise(results_frame(k)) for k in ("rapidocr", "custom")}
+    bench = {k: v for k, v in bench.items() if v}
+    if bench:
+        k, s = next(iter(bench.items()))
+        c.insight(
+            "Field benchmark",
+            f"<b>{s['readable_pct']:.0f}%</b> of {s['processed']} real photos readable "
+            f"({'RapidOCR' if k == 'rapidocr' else 'Custom MLP'})<br>"
+            f"<span style='color:#5B6472'>Reliability gate engaged on {s['gate_pct']:.0f}%: "
+            "no false accusations from unreadable photos</span>",
+        )
+    else:
+        c.insight("Field benchmark", "Run the benchmark on real Indian products.")
+    if st.button("Open Field Benchmark →", use_container_width=True, key="dash_bench"):
+        st.switch_page("metriguard/app_pages/benchmark.py")
 
 st.divider()
 

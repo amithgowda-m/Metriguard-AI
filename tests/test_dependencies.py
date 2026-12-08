@@ -29,7 +29,7 @@ PACKAGES = ROOT / "packages.txt"
 def _pinned() -> dict[str, str]:
     """Parse requirements.txt into {normalised_name: version}."""
     out: dict[str, str] = {}
-    for line in REQUIREMENTS.read_text().splitlines():
+    for line in REQUIREMENTS.read_text(encoding="utf-8").splitlines():
         line = line.split("#", 1)[0].strip()
         if not line or "==" not in line:
             continue
@@ -81,7 +81,7 @@ def test_packages_txt_supplies_opencv_system_libraries():
     )
     listed = {
         line.strip().lower()
-        for line in PACKAGES.read_text().splitlines()
+        for line in PACKAGES.read_text(encoding="utf-8").splitlines()
         if line.strip() and not line.strip().startswith("#")
     }
     assert "libgl1" in listed, "packages.txt must install libgl1 (provides libGL.so.1)"
@@ -92,7 +92,7 @@ def test_packages_txt_supplies_opencv_system_libraries():
 
 def test_packages_txt_has_one_package_per_line():
     """apt reads this file line by line; a space-separated line silently fails."""
-    for line in PACKAGES.read_text().splitlines():
+    for line in PACKAGES.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if not line or line.startswith("#"):
             continue
@@ -134,10 +134,14 @@ def test_every_pinned_requirement_is_installed_at_that_version():
 @pytest.mark.parametrize(
     "module",
     [
-        "streamlit", "rapidocr", "onnxruntime", "cv2", "PIL", "numpy",
+        "streamlit", "cv2", "PIL", "numpy", "sklearn", "joblib",
         "pandas", "plotly", "reportlab", "docx", "sqlalchemy", "bcrypt", "dotenv",
     ],
 )
 def test_runtime_dependency_imports(module):
-    """Every module the app imports at runtime must actually import."""
+    """Every module the app imports at runtime must actually import.
+
+    RapidOCR / onnxruntime are optional extras (requirements-extras.txt) since
+    the default OCR engine is the custom-trained model, so they are not listed.
+    """
     __import__(module)
