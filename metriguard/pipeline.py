@@ -543,6 +543,7 @@ def persist_inspection(
             processing_ms=outcome.processing_ms,
             is_demo=is_demo,
             demo_scenario=outcome.demo_scenario,
+            analysis_meta=analysis_meta(outcome),
         )
         session.add(inspection)
         session.flush()
@@ -567,6 +568,66 @@ def persist_inspection(
     outcome.reference = reference
     outcome.inspection_id = inspection_id
     return inspection_id, reference
+
+
+def analysis_meta(outcome: InspectionOutcome) -> dict:
+    """JSON-safe diagnostics persisted alongside an inspection."""
+    from .dataset.off_dataset import classify_panel
+
+    pages = []
+    for page in outcome.pages:
+        pages.append({
+            "image_key": page.key,
+            "plausibility": round(float(page.ocr.plausibility), 3),
+            "panel": classify_panel(page.ocr.full_text, page.ocr.plausibility),
+            # Raw (pre-repair) reading of each repaired OCR line, for audit.
+            "raw_lines": {
+                str(b.line_index): b.raw_text for b in page.ocr.boxes if b.was_corrected
+            },
+        })
+    comparison = None
+    if outcome.comparison is not None:
+        comp = outcome.comparison
+        comparison = {
+            "consistency_score": round(float(comp.consistency_score), 1),
+            "price_exceeds_mrp": bool(comp.price_exceeds_mrp),
+            "package_mrp": comp.package_mrp,
+            "listing_mrp": comp.listing_mrp,
+            "listing_selling_price": comp.listing_selling_price,
+            "notes": list(comp.notes),
+            "rows": [
+                {
+                    "field": c.field.value,
+                    "package": c.package_value,
+                    "listing": c.listing_value,
+                    "result": c.result,
+                    "similarity": round(float(c.similarity), 3),
+                    "detail": c.detail,
+                }
+                for c in comp.comparisons
+            ],
+        }
+    cls = outcome.classification
+    return {
+        "reliability": round(float(outcome.reliability), 3),
+        "reliability_gate_tripped": bool(outcome.reliability_gate_tripped),
+        "corrections": [list(pair) for pair in outcome.ocr_corrections],
+        "warnings": list(outcome.warnings),
+        "rationale": list(outcome.score.rationale),
+        "penalty_applied": float(outcome.score.penalty_applied),
+        "pages": pages,
+        "comparison": comparison,
+        "classification": (
+            {
+                "category": cls.category.value,
+                "confidence": round(float(cls.confidence), 3),
+                "is_imported": bool(cls.is_imported),
+                "import_evidence": list(cls.import_evidence),
+                "matched_terms": list(cls.matched_terms)[:12],
+            }
+            if cls else None
+        ),
+    }
 
 
 def _upsert_product(
