@@ -25,8 +25,7 @@ const CATEGORIES = [
 
 const STAGES = [
   "Image validation and preprocessing",
-  "Optical character recognition",
-  "Domain OCR repair",
+  "Reading the label",
   "Declaration extraction",
   "Applicability and rule evaluation",
   "Scoring and evidence capture",
@@ -70,15 +69,13 @@ export default function NewInspection() {
   const [scenario, setScenario] = useState<Scenario | null>(null);
   const [location, setLocation] = useState("");
   const [remarks, setRemarks] = useState("");
-  const [engine, setEngine] = useState<string>("");
+  // Always the default (first) reading engine; the choice is not exposed.
+  const engine = meta.data?.default_engine ?? "";
   const useLlm = false;
   const [cal, setCal] = useState<Cal>(CAL_DEFAULT);
   const [stage, setStage] = useState(0);
   const [loadError, setLoadError] = useState("");
 
-  useEffect(() => {
-    if (meta.data && !engine) setEngine(meta.data.default_engine);
-  }, [meta.data, engine]);
 
   useEffect(() => () => staged.forEach((s) => URL.revokeObjectURL(s.url)), []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -217,20 +214,6 @@ export default function NewInspection() {
             </div>
           </Card>
 
-          {meta.data && meta.data.engines.length > 1 && (
-            <Card>
-              <Field label="Reading engine">
-                <select className="input" value={engine} onChange={(e) => setEngine(e.target.value)}>
-                  {meta.data.engines.map((e) => (
-                    <option key={e.key} value={e.key}>
-                      {e.key === "gemini" ? (e.label.includes("Groq") ? "Gemini, with Groq fallback" : "Gemini") : "Groq"}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            </Card>
-          )}
-
           <Card>
             {run.isPending ? (
               <div>
@@ -250,8 +233,8 @@ export default function NewInspection() {
               <>
                 {run.error && <Alert tone="error" className="mb-4">{(run.error as Error).message}</Alert>}
                 {meta.data && meta.data.engines.length === 0 && (
-                  <Alert tone="warning" className="mb-4" title="No online model configured">
-                    Add GEMINI_API_KEY or GROQ_API_KEY to the .env file and restart the server.
+                  <Alert tone="warning" className="mb-4" title="Analysis service not configured">
+                    Add the API keys to the .env file and restart the server.
                   </Alert>
                 )}
                 <Button variant="primary" className="w-full" icon={Layers} disabled={!staged.length || meta.data?.engines.length === 0} onClick={() => run.mutate()}>

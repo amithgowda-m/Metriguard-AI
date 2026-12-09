@@ -42,7 +42,7 @@ def engine_key(name: str | None) -> str:
 
         raise HTTPException(
             status.HTTP_503_SERVICE_UNAVAILABLE,
-            "No online model is configured. Set GEMINI_API_KEY or GROQ_API_KEY in .env and restart the server.",
+            "The analysis service is not configured. Add the API keys to .env and restart the server.",
         )
     key = (name or "").lower()
     if key in engines:
