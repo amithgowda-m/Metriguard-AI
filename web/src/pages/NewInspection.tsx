@@ -1,14 +1,14 @@
-import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
-  Camera, Check, ChevronLeft, ChevronRight, Database, ImagePlus, Layers, Loader2, Search, Trash2, Upload,
+  Camera, Check, ImagePlus, Layers, Loader2, Trash2, Upload,
 } from "lucide-react";
 import { get, post } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import type { DatasetItem, Meta, Scenario } from "../lib/types";
+import type { Meta, Scenario } from "../lib/types";
 import {
-  Alert, Button, Card, CardHeader, Empty, Field, PageHeader, Segmented, Spinner, Toggle, cx,
+  Alert, Button, Card, CardHeader, Empty, Field, PageHeader, Segmented, Spinner, cx,
 } from "../components/ui";
 import { Badge } from "../components/status";
 
@@ -32,11 +32,6 @@ const STAGES = [
   "Scoring and evidence capture",
 ];
 
-const TABLE_I: [number | null, number, number, string][] = [
-  [50, 1.0, 1.5, "A ≤ 50 cm²"], [100, 1.5, 3.0, "50 < A ≤ 100 cm²"], [500, 2.5, 4.0, "100 < A ≤ 500 cm²"],
-  [2500, 4.0, 6.0, "500 < A ≤ 2500 cm²"], [null, 6.0, 6.0, "A > 2500 cm²"],
-];
-
 const CAL_DEFAULT = {
   enabled: false, shape: "RECTANGULAR", package_width_mm: 100, width_cm: 10, height_cm: 15,
   diameter_cm: 7, total_surface_sqcm: 300, is_moulded: false,
@@ -51,7 +46,7 @@ interface Staged {
   source: string;
 }
 
-type Source = "upload" | "camera" | "demo" | "dataset";
+type Source = "upload" | "camera" | "demo";
 
 let seq = 0;
 const stageFile = (file: File, category: string, source: string): Staged => ({
@@ -76,7 +71,7 @@ export default function NewInspection() {
   const [location, setLocation] = useState("");
   const [remarks, setRemarks] = useState("");
   const [engine, setEngine] = useState<string>("");
-  const [useLlm, setUseLlm] = useState(false);
+  const useLlm = false;
   const [cal, setCal] = useState<Cal>(CAL_DEFAULT);
   const [stage, setStage] = useState(0);
   const [loadError, setLoadError] = useState("");
@@ -128,20 +123,19 @@ export default function NewInspection() {
   return (
     <>
       <PageHeader
-        eyebrow="Inspection"
         title="New inspection"
-        description="Add photographs of every panel of the package, record the inspection particulars, and run the analysis. The inspection is recorded with its evidence for officer review."
+        description="Add photographs of the package and run the analysis."
       />
 
       <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
         <div className="space-y-6">
           <Card>
             <CardHeader
-              title="1. Photographs"
-              description="JPEG, PNG, WebP or BMP, up to 8 images. Each image is validated by its content, not its file name."
+              title="Photographs"
+              description="Up to 8 images: front, back and any side carrying declarations."
               actions={<Segmented<Source> value={source} onChange={setSource} options={[
                 { key: "upload", label: "Upload" }, { key: "camera", label: "Camera" },
-                { key: "demo", label: "Demo scenarios" }, { key: "dataset", label: "Real products" },
+                { key: "demo", label: "Demo" },
               ]} />}
             />
             {loadError && <Alert tone="error" className="mb-4">{loadError}</Alert>}
@@ -164,27 +158,12 @@ export default function NewInspection() {
                 }}
               />
             )}
-            {source === "dataset" && (
-              <DatasetPicker
-                onLoad={async (it) => {
-                  setLoadError("");
-                  try {
-                    const f = await fetchAsFile(`/api/dataset/${encodeURIComponent(it.item_id)}/image`, it.filename);
-                    add([stageFile(f, it.panel === "back" ? "BACK" : "FRONT", "dataset")], true);
-                    setScenario(null);
-                    if (meta.data?.engines.some((e) => e.key === "rapidocr")) setEngine("rapidocr");
-                  } catch (e) {
-                    setLoadError(e instanceof Error ? e.message : String(e));
-                  }
-                }}
-              />
-            )}
           </Card>
 
           <Card>
             <CardHeader
               title={`Staged photographs (${staged.length})`}
-              description="Assign each photograph to the panel it shows. Placement checks rely on the front panel."
+              description="Set the panel each photograph shows."
               actions={staged.length > 0 && (
                 <Button size="sm" variant="ghost" icon={Trash2} onClick={() => { add([], true); setScenario(null); }}>Clear all</Button>
               )}
@@ -227,7 +206,7 @@ export default function NewInspection() {
 
         <div className="space-y-6">
           <Card>
-            <CardHeader title="2. Particulars" />
+            <CardHeader title="Details" />
             <div className="space-y-4">
               <Field label="Location / premises">
                 <input className="input" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="e.g. Metro Retail, Koramangala, Bengaluru" />
@@ -238,40 +217,19 @@ export default function NewInspection() {
             </div>
           </Card>
 
-          <Card>
-            <CardHeader title="3. Analysis options" />
-            <div className="space-y-5">
-              <div>
-                <span className="label">OCR engine</span>
-                <div className="space-y-2">
-                  {meta.data?.engines.map((e) => (
-                    <label key={e.key} className={cx(
-                      "flex cursor-pointer gap-3 rounded-md border px-3 py-2.5 transition-colors",
-                      engine === e.key ? "border-brand-500 bg-brand-50/60" : "border-slate-200 hover:bg-slate-50",
-                    )}>
-                      <input type="radio" className="mt-0.5 accent-brand-700" checked={engine === e.key} onChange={() => setEngine(e.key)} />
-                      <span className="text-[13px]">
-                        <span className="block font-medium text-slate-900">{e.key === "custom" ? "Custom MLP" : "RapidOCR"}</span>
-                        <span className="block text-[12px] text-slate-500">{e.label.replace(/^[^(]*\(/, "").replace(/\)$/, "")}</span>
-                      </span>
-                    </label>
+          {meta.data && meta.data.engines.length > 1 && (
+            <Card>
+              <Field label="Reading engine">
+                <select className="input" value={engine} onChange={(e) => setEngine(e.target.value)}>
+                  {meta.data.engines.map((e) => (
+                    <option key={e.key} value={e.key}>
+                      {e.key === "gemini" ? "Gemini (recommended)" : e.key === "rapidocr" ? "RapidOCR (offline)" : "Custom model (offline)"}
+                    </option>
                   ))}
-                </div>
-                {meta.data && meta.data.engines.length === 1 && (
-                  <p className="mt-2 text-[12px] text-slate-500">Install requirements-extras.txt to enable the pretrained engine for real photographs.</p>
-                )}
-              </div>
-              {meta.data?.llm_enabled && (
-                <Toggle checked={useLlm} onChange={setUseLlm} label="Extraction assist model"
-                  description="May only propose values that appear verbatim in the OCR text. It never decides compliance." />
-              )}
-              <div className="border-t border-slate-100 pt-4">
-                <Toggle checked={cal.enabled} onChange={(v) => setCal({ ...cal, enabled: v })} label="Physical calibration (Rule 7)"
-                  description="A photograph has no physical scale. Provide package dimensions to estimate character height in millimetres." />
-                {cal.enabled && <CalibrationFields cal={cal} setCal={setCal} />}
-              </div>
-            </div>
-          </Card>
+                </select>
+              </Field>
+            </Card>
+          )}
 
           <Card>
             {run.isPending ? (
@@ -406,102 +364,6 @@ function ScenarioPicker({ onLoad, active }: { onLoad: (s: Scenario) => Promise<v
           </li>
         ))}
       </ul>
-    </div>
-  );
-}
-
-function DatasetPicker({ onLoad }: { onLoad: (it: DatasetItem) => Promise<void> }) {
-  const [query, setQuery] = useState("");
-  const [panel, setPanel] = useState("");
-  const [page, setPage] = useState(0);
-  const [loading, setLoading] = useState<string | null>(null);
-  const size = 9;
-  const params = useMemo(() => new URLSearchParams({ q: query, panel, offset: String(page * size), limit: String(size) }), [query, panel, page]);
-  const q = useQuery({ queryKey: ["dataset", params.toString()], queryFn: () => get<{ total: number; items: DatasetItem[] }>(`/dataset?${params}`) });
-  const pages = Math.max(1, Math.ceil((q.data?.total ?? 0) / size));
-  return (
-    <div>
-      <p className="mb-3 text-[12.5px] text-slate-500">
-        Photographs of Indian packaged products from Open Food Facts, with crowd-sourced brand and net quantity for comparison.
-      </p>
-      <div className="mb-4 flex flex-wrap gap-2">
-        <div className="relative min-w-56 flex-1">
-          <Search className="absolute top-2.5 left-3 size-4 text-slate-400" />
-          <input className="input !pl-9" placeholder="Search brand or product" value={query} onChange={(e) => { setQuery(e.target.value); setPage(0); }} />
-        </div>
-        <select className="input !w-44" value={panel} onChange={(e) => { setPanel(e.target.value); setPage(0); }}>
-          <option value="">All panels</option>
-          <option value="front">Front / packaging</option>
-          <option value="back">Back of pack</option>
-        </select>
-      </div>
-      {q.isLoading ? <Spinner /> : !q.data?.items.length ? (
-        <Empty icon={Database} title="No photographs found" description="Run import_json_front.py and import_json_back.py to download the dataset." />
-      ) : (
-        <>
-          <ul className="grid gap-3 sm:grid-cols-3">
-            {q.data.items.map((it) => (
-              <li key={it.item_id} className="overflow-hidden rounded-lg border border-slate-200">
-                <img src={`/api/dataset/${encodeURIComponent(it.item_id)}/image?thumb=true`} alt={it.title} loading="lazy" className="aspect-[4/3] w-full bg-slate-100 object-cover" />
-                <div className="p-2.5">
-                  <div className="truncate text-[12.5px] font-medium text-slate-900" title={it.title}>{it.title}</div>
-                  <div className="mb-2 text-[11.5px] text-slate-500">{it.panel === "back" ? "Back of pack" : "Front"} · {it.net_quantity || "quantity unknown"}</div>
-                  <Button size="sm" className="w-full" loading={loading === it.item_id}
-                    onClick={async () => { setLoading(it.item_id); await onLoad(it); setLoading(null); }}>Load</Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-3 flex items-center justify-between text-[12.5px] text-slate-500">
-            <span>{q.data.total} photographs</span>
-            <div className="flex items-center gap-2">
-              <Button size="sm" variant="ghost" icon={ChevronLeft} disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</Button>
-              <span className="tnum">Page {page + 1} of {pages}</span>
-              <Button size="sm" variant="ghost" disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>Next<ChevronRight className="size-4" /></Button>
-            </div>
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-function CalibrationFields({ cal, setCal }: { cal: Cal; setCal: (c: Cal) => void }) {
-  const set = <K extends keyof Cal>(k: K, v: Cal[K]) => setCal({ ...cal, [k]: v });
-  const num = (k: "package_width_mm" | "width_cm" | "height_cm" | "diameter_cm" | "total_surface_sqcm", label: string) => (
-    <Field label={label}>
-      <input className="input" type="number" min={0} step={0.5} value={Number(cal[k])} onChange={(e) => set(k, Number(e.target.value))} />
-    </Field>
-  );
-  const area = cal.shape === "RECTANGULAR" ? Number(cal.width_cm) * Number(cal.height_cm)
-    : cal.shape === "CYLINDRICAL" ? 0.4 * Number(cal.height_cm) * Math.PI * Number(cal.diameter_cm)
-      : 0.4 * Number(cal.total_surface_sqcm);
-  const band = TABLE_I.find(([upper]) => upper === null || area <= upper)!;
-  const minH = cal.is_moulded ? band[2] : band[1];
-  return (
-    <div className="mt-4 space-y-3">
-      <Field label="Package shape">
-        <select className="input" value={cal.shape} onChange={(e) => set("shape", e.target.value)}>
-          <option value="RECTANGULAR">Rectangular</option>
-          <option value="CYLINDRICAL">Cylindrical</option>
-          <option value="OTHER">Other</option>
-        </select>
-      </Field>
-      {num("package_width_mm", "Photographed face width (mm)")}
-      <div className="grid grid-cols-2 gap-3">
-        {cal.shape === "RECTANGULAR" && <>{num("width_cm", "Panel width (cm)")}{num("height_cm", "Panel height (cm)")}</>}
-        {cal.shape === "CYLINDRICAL" && <>{num("diameter_cm", "Diameter (cm)")}{num("height_cm", "Height (cm)")}</>}
-      </div>
-      {cal.shape === "OTHER" && num("total_surface_sqcm", "Total surface area (cm²)")}
-      <label className="flex items-center gap-2 text-[13px] text-slate-700">
-        <input type="checkbox" className="accent-brand-700" checked={cal.is_moulded} onChange={(e) => set("is_moulded", e.target.checked)} />
-        Declarations are blown, formed or moulded
-      </label>
-      {area > 0 && (
-        <div className="rounded-md bg-slate-50 px-3 py-2 text-[12.5px] text-slate-600">
-          Principal display panel {area.toFixed(0)} cm² ({band[3]}). Table I minimum character height: <span className="font-semibold text-slate-900">{minH.toFixed(1)} mm</span>.
-        </div>
-      )}
     </div>
   );
 }

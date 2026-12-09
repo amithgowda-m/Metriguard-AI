@@ -20,8 +20,10 @@ _guard = threading.Lock()
 def engine_key(name: str | None) -> str:
     from ..perception.ocr_engine import available_engines
 
-    key = (name or get_settings().ocr_engine or "custom").lower()
-    return key if key in available_engines() else "custom"
+    engines = available_engines()
+    default = "gemini" if "gemini" in engines else (get_settings().ocr_engine or "custom")
+    key = (name or default).lower()
+    return key if key in engines else ("gemini" if "gemini" in engines else "custom")
 
 
 @contextmanager

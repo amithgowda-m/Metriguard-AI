@@ -32,10 +32,8 @@ export default function InspectionDetail() {
   const tabs: { key: TabKey; label: string; count?: number }[] = [
     { key: "summary", label: "Summary" },
     { key: "findings", label: "Findings", count: d.violations.length },
-    { key: "checks", label: "Rule checks", count: d.checks.length },
     { key: "declarations", label: "Declarations", count: d.declarations.length },
-    { key: "ocr", label: "OCR evidence" },
-    { key: "remediation", label: "Remediation" },
+    { key: "ocr", label: "Text read" },
     ...(d.meta.comparison ? [{ key: "comparison" as TabKey, label: "Cross-source" }] : []),
     { key: "reports", label: "Reports", count: d.reports.length },
   ];

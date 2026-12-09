@@ -17,6 +17,7 @@ router = APIRouter(tags=["data"])
 ENGINE_LABELS = {
     "custom": "Custom MLP (trained in-house, offline)",
     "rapidocr": "RapidOCR PP-OCR (pretrained, robust on real photographs)",
+    "gemini": "Gemini vision (reads the label through the Gemini API)",
 }
 
 
@@ -42,7 +43,7 @@ def meta() -> dict:
             "rule_count": len(ruleset.get("rules", [])),
         },
         "engines": [{"key": k, "label": ENGINE_LABELS.get(k, str(v))} for k, v in engines.items()],
-        "default_engine": settings.ocr_engine if settings.ocr_engine in engines else "custom",
+        "default_engine": "gemini" if "gemini" in engines else (settings.ocr_engine if settings.ocr_engine in engines else "custom"),
         "llm_enabled": settings.llm_enabled,
         "dataset_count": dataset_count,
         "max_upload_mb": settings.max_upload_mb,

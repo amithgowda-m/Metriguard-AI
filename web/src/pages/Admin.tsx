@@ -13,17 +13,14 @@ type Tab = "system" | "users" | "audit" | "roles" | "demo" | "security";
 export default function Admin() {
   const { can } = useAuth();
   const tabs: { key: Tab; label: string }[] = [
-    { key: "system", label: "System" },
     ...(can("users.manage") ? [{ key: "users" as Tab, label: "Users" }] : []),
     ...(can("audit.view") ? [{ key: "audit" as Tab, label: "Audit trail" }] : []),
-    { key: "roles", label: "Roles and permissions" },
-    { key: "demo", label: "Demonstration data" },
-    { key: "security", label: "Security" },
+    ...(can("settings.manage") ? [{ key: "demo" as Tab, label: "Demo data" }] : []),
   ];
-  const [tab, setTab] = useState<Tab>("system");
+  const [tab, setTab] = useState<Tab>("users");
   return (
     <>
-      <PageHeader title="Administration" description="Configuration, accounts, the audit trail and demonstration data." />
+      <PageHeader title="Users" />
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
       {tab === "system" && <System />}
       {tab === "users" && <Users />}

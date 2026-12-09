@@ -140,6 +140,20 @@ and **OCR evidence** tabs.
 > and the field-retrieval model are custom-trained locally from scratch and run
 > completely offline.
 
+### Recommended: Gemini vision
+
+Put a Gemini API key in `.env` (get one at <https://aistudio.google.com/apikey>):
+
+```
+GEMINI_API_KEY=your-key
+MODEL=gemini-3.5-flash-lite
+```
+
+Restart the server. Gemini becomes the default reading engine: it transcribes
+every line with its position on the photograph and reads the declaration
+fields directly. A field is accepted only if it also appears in Gemini's own
+transcription, and compliance is still decided by the rule engine.
+
 ### Optional: real products, second OCR engine, field benchmark
 
 ```bash

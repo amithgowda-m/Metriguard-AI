@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, FileSearch, Scale, ShieldCheck } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { get } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import type { DemoAccount, Meta } from "../lib/types";
+import type { DemoAccount } from "../lib/types";
 import { Alert, Button, Field } from "../components/ui";
 import { LogoMark } from "../components/Logo";
 
@@ -18,7 +18,6 @@ export default function Login() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
 
-  const meta = useQuery({ queryKey: ["meta"], queryFn: () => get<Meta>("/meta") });
   const accounts = useQuery({ queryKey: ["demo-accounts"], queryFn: () => get<DemoAccount[]>("/auth/demo-accounts") });
 
   if (user) return <Navigate to={from} replace />;
@@ -42,60 +41,15 @@ export default function Login() {
   };
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
-      <section className="relative hidden flex-col justify-between overflow-hidden bg-brand-900 px-14 py-12 text-white lg:flex">
-        <div className="pointer-events-none absolute inset-0 opacity-[0.07]"
-          style={{ backgroundImage: "linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px)", backgroundSize: "44px 44px" }} />
-        <div className="relative flex items-center gap-3">
-          <LogoMark className="size-9 text-brand-600" />
-          <div>
-            <div className="text-[16px] font-semibold tracking-tight">MetriGuard</div>
-            <div className="text-[12px] text-brand-200">Legal Metrology Compliance Platform</div>
-          </div>
-        </div>
-
-        <div className="relative max-w-xl">
-          <h1 className="text-[34px] font-semibold leading-[1.15] tracking-tight text-white">
-            Evidence-based label inspection for packaged commodities.
-          </h1>
-          <p className="mt-4 text-[15px] leading-relaxed text-brand-100/90">
-            Screen package labels against the Legal Metrology (Packaged Commodities) Rules, 2011.
-            Every finding is traced to the photograph it came from and decided by an officer.
-          </p>
-          <ul className="mt-9 space-y-5">
-            {[
-              { icon: FileSearch, t: "Automated declaration extraction", d: "OCR, domain-aware text repair and structured extraction of MRP, net quantity, manufacturer and dates." },
-              { icon: Scale, t: "Deterministic rule engine", d: `${meta.data?.ruleset.rule_count ?? 22} versioned rules with legal references. No model decides compliance.` },
-              { icon: ShieldCheck, t: "Reliability safeguards", d: "Unreadable photographs are referred for review rather than producing an accusation." },
-            ].map((f) => (
-              <li key={f.t} className="flex gap-4">
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-md bg-white/10 ring-1 ring-white/15">
-                  <f.icon className="size-4.5 text-brand-100" strokeWidth={1.8} />
-                </div>
-                <div>
-                  <div className="text-[14px] font-medium text-white">{f.t}</div>
-                  <div className="mt-0.5 text-[13px] leading-relaxed text-brand-100/75">{f.d}</div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        <div className="relative flex gap-10 border-t border-white/10 pt-6 text-[12.5px] text-brand-100/70">
-          <div><div className="tnum text-[20px] font-semibold text-white">{meta.data?.ruleset.rule_count ?? "—"}</div>Statutory rules</div>
-          <div><div className="tnum text-[20px] font-semibold text-white">{meta.data?.dataset_count ?? "—"}</div>Benchmark photographs</div>
-          <div><div className="text-[20px] font-semibold text-white">LMPC 2011</div>Ruleset {meta.data?.ruleset.version.split(".").slice(1).join(".") ?? ""}</div>
-        </div>
-      </section>
-
-      <section className="flex items-center justify-center bg-white px-6 py-12">
+    <div className="min-h-screen bg-slate-50">
+      <section className="flex min-h-screen items-center justify-center px-6 py-12">
         <div className="w-full max-w-[400px]">
-          <div className="mb-8 flex items-center gap-2.5 lg:hidden">
+          <div className="mb-8 flex items-center gap-2.5">
             <LogoMark className="size-8 text-brand-800" />
             <span className="text-[16px] font-semibold">MetriGuard</span>
           </div>
           <h2 className="text-[22px] font-semibold tracking-tight">Sign in</h2>
-          <p className="mt-1 text-[13.5px] text-slate-500">Use your departmental credentials.</p>
+          
 
           <form onSubmit={onSubmit} className="mt-7 space-y-4">
             <Field label="Username">

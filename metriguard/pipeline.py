@@ -386,6 +386,7 @@ def run_inspection(
     package_pages = [
         p for p in ocr_pages if p.category != ImageCategory.ECOMMERCE_LISTING.value
     ]
+    _apply_vision_fields(outcome)
     apply_custom_field_retriever(outcome.extraction, package_pages)
 
     if use_llm:
@@ -470,6 +471,48 @@ def run_inspection(
 
     outcome.processing_ms = int((time.perf_counter() - started) * 1000)
     return outcome
+
+
+def _apply_vision_fields(outcome: InspectionOutcome) -> None:
+    """Fill declarations the vision model read directly (Gemini engine).
+
+    A value is accepted only when it also appears in the model's own line
+    transcription, which keeps the evidence chain to a bounding box intact
+    and rejects values the model did not actually read off the label.
+    """
+    from .core.enums import ExtractionSource
+    from .interpretation.extractor import FieldCandidate, SourceRef
+    from .interpretation.llm import _grounded_in
+
+    def squash(s: str) -> str:
+        return "".join(ch for ch in s.lower() if ch.isalnum())
+
+    for page in outcome.pages:
+        if page.upload.category is ImageCategory.ECOMMERCE_LISTING or not page.ocr.fields:
+            continue
+        text = page.ocr.full_text
+        for key, value in page.ocr.fields.items():
+            try:
+                f = DF(key)
+            except ValueError:
+                continue
+            if outcome.extraction.has(f) or not _grounded_in(value, text):
+                continue
+            box = next((b for b in page.ocr.boxes if squash(value) in squash(b.text)), None)
+            if box is None:
+                first = squash(value.split()[0]) if value.split() else ""
+                box = next((b for b in page.ocr.boxes if first and first in squash(b.text)), None)
+            outcome.extraction.fields[f] = FieldCandidate(
+                value=value,
+                normalized_value=value.lower(),
+                confidence=0.9,
+                source=ExtractionSource.LLM_ASSIST,
+                ref=SourceRef(
+                    image_key=page.key, ocr_index=box.line_index, bbox=box.bbox,
+                    raw_text=box.text, ocr_confidence=box.confidence,
+                ) if box else None,
+                note=f"Read by {page.ocr.engine} and verified against its transcription.",
+            )
 
 
 def _package_reliability(pages: list[ProcessedPage]) -> float:

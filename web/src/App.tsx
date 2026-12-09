@@ -9,11 +9,6 @@ import Inspections from "./pages/Inspections";
 import InspectionDetail from "./pages/InspectionDetail";
 import Findings from "./pages/Findings";
 import Reports from "./pages/Reports";
-import Products from "./pages/Products";
-import Analytics from "./pages/Analytics";
-import Risk from "./pages/Risk";
-import Benchmark from "./pages/Benchmark";
-import Rules from "./pages/Rules";
 import Admin from "./pages/Admin";
 import NotFound from "./pages/NotFound";
 
@@ -38,12 +33,6 @@ export default function App() {
           <Route path="findings" element={<Findings />} />
           <Route path="findings/:id" element={<Findings />} />
           <Route path="reports" element={<Reports />} />
-          <Route path="products" element={<Products />} />
-          <Route path="products/:id" element={<Products />} />
-          <Route path="analytics" element={<Analytics />} />
-          <Route path="risk" element={<Risk />} />
-          <Route path="benchmark" element={<Benchmark />} />
-          <Route path="rules" element={<Rules />} />
           <Route path="settings" element={<Admin />} />
           <Route path="*" element={<NotFound />} />
         </Route>

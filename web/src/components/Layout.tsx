@@ -1,8 +1,7 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import {
-  LayoutDashboard, ScanLine, FolderOpen, ShieldAlert, FileText, Package, BarChart3, Radar,
-  FlaskConical, BookOpen, Settings, LogOut, Menu, X, type LucideIcon,
+  LayoutDashboard, ScanLine, FolderOpen, ShieldAlert, FileText, Settings, LogOut, Menu, X, type LucideIcon,
 } from "lucide-react";
 import { useAuth } from "../lib/auth";
 import { LogoMark } from "./Logo";
@@ -11,35 +10,15 @@ import { cx } from "./ui";
 interface Item { to: string; label: string; icon: LucideIcon; permission?: string }
 
 const NAV: { section: string; items: Item[] }[] = [
-  { section: "Overview", items: [{ to: "/", label: "Dashboard", icon: LayoutDashboard }] },
   {
-    section: "Inspection",
+    section: "",
     items: [
+      { to: "/", label: "Dashboard", icon: LayoutDashboard },
       { to: "/inspections/new", label: "New inspection", icon: ScanLine, permission: "inspection.create" },
-      { to: "/inspections", label: "Inspection records", icon: FolderOpen },
-    ],
-  },
-  {
-    section: "Casework",
-    items: [
-      { to: "/findings", label: "Findings review", icon: ShieldAlert },
+      { to: "/inspections", label: "Inspections", icon: FolderOpen },
+      { to: "/findings", label: "Findings", icon: ShieldAlert },
       { to: "/reports", label: "Reports", icon: FileText },
-      { to: "/products", label: "Products", icon: Package },
-    ],
-  },
-  {
-    section: "Intelligence",
-    items: [
-      { to: "/analytics", label: "Analytics", icon: BarChart3 },
-      { to: "/risk", label: "Risk targeting", icon: Radar },
-      { to: "/benchmark", label: "Field benchmark", icon: FlaskConical },
-    ],
-  },
-  {
-    section: "Reference",
-    items: [
-      { to: "/rules", label: "Rule library", icon: BookOpen },
-      { to: "/settings", label: "Administration", icon: Settings },
+      { to: "/settings", label: "Users", icon: Settings, permission: "users.manage" },
     ],
   },
 ];
