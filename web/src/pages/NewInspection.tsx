@@ -110,7 +110,7 @@ export default function NewInspection() {
   useEffect(() => {
     if (!run.isPending) return;
     setStage(0);
-    const t = setInterval(() => setStage((s) => Math.min(STAGES.length - 1, s + 1)), engine === "rapidocr" ? 900 : 450);
+    const t = setInterval(() => setStage((s) => Math.min(STAGES.length - 1, s + 1)), 1500);
     return () => clearInterval(t);
   }, [run.isPending, engine]);
 
@@ -223,7 +223,7 @@ export default function NewInspection() {
                 <select className="input" value={engine} onChange={(e) => setEngine(e.target.value)}>
                   {meta.data.engines.map((e) => (
                     <option key={e.key} value={e.key}>
-                      {e.key === "gemini" ? "Gemini (recommended)" : e.key === "rapidocr" ? "RapidOCR (offline)" : "Custom model (offline)"}
+                      {e.key === "gemini" ? (e.label.includes("Groq") ? "Gemini, with Groq fallback" : "Gemini") : "Groq"}
                     </option>
                   ))}
                 </select>
@@ -249,7 +249,12 @@ export default function NewInspection() {
             ) : (
               <>
                 {run.error && <Alert tone="error" className="mb-4">{(run.error as Error).message}</Alert>}
-                <Button variant="primary" className="w-full" icon={Layers} disabled={!staged.length} onClick={() => run.mutate()}>
+                {meta.data && meta.data.engines.length === 0 && (
+                  <Alert tone="warning" className="mb-4" title="No online model configured">
+                    Add GEMINI_API_KEY or GROQ_API_KEY to the .env file and restart the server.
+                  </Alert>
+                )}
+                <Button variant="primary" className="w-full" icon={Layers} disabled={!staged.length || meta.data?.engines.length === 0} onClick={() => run.mutate()}>
                   Run analysis
                 </Button>
                 <p className="mt-2 text-center text-[12px] text-slate-500">

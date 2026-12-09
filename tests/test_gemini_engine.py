@@ -56,3 +56,40 @@ def test_gemini_is_offered_only_with_a_key(monkeypatch):
     get_settings.cache_clear()
     assert "gemini" in available_engines()
     get_settings.cache_clear()
+
+
+def test_model_boxes_in_odd_shapes_are_parsed():
+    from metriguard.perception.gemini_engine import _to_output
+
+    data = {"lines": [
+        {"text": "A", "box_2d": [100, 100, 150, 500]},
+        {"text": "B", "box_2d": "[200, 100, 250, 500]"},
+        {"text": "C", "box_2d": [[100, 300], [500, 350]]},
+        {"text": "D"},
+    ], "fields": {"BRAND_NAME": "A", "NOPE": "x"}}
+    out = _to_output(data, 1000, 1000, "test", 0.0)
+    by = {b.text: b for b in out.boxes}
+    assert by["A"].bbox == (100, 100, 500, 150)
+    assert by["B"].bbox == (100, 200, 500, 250)
+    assert by["C"].bbox == (100, 300, 500, 350)
+    assert by["D"].char_height_px == 50.0          # median, not the image height
+    assert out.fields == {"BRAND_NAME": "A"}
+
+
+def test_fallback_uses_the_next_engine_when_the_first_fails():
+    import numpy as np
+
+    from metriguard.perception.gemini_engine import FallbackEngine
+
+    class Down:
+        name, parallel_safe = "Gemini (down)", True
+
+        def run(self, image, min_confidence=0.0):
+            return OcrOutput(engine=self.name, error="503 UNAVAILABLE")
+
+    good = FakeGemini(["ACME TEA"], {})
+    good.parallel_safe = True
+    out = FallbackEngine([Down(), good]).run(np.zeros((100, 100, 3), np.uint8))
+    assert out.ok and out.engine == "Gemini (fake)"
+    both_down = FallbackEngine([Down(), Down()]).run(np.zeros((100, 100, 3), np.uint8))
+    assert not both_down.ok and "503" in both_down.error

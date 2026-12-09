@@ -26,7 +26,7 @@ def meta() -> dict:
     """Public application metadata (used on the sign-in page)."""
     from ...compliance.engine import load_ruleset
     from ...dataset.off_dataset import load_dataset
-    from ...perception.ocr_engine import available_engines
+    from ..engines import CLOUD_ENGINES, usable_engines
 
     settings = get_settings()
     ruleset = load_ruleset()
@@ -34,7 +34,7 @@ def meta() -> dict:
         dataset_count = len(load_dataset())
     except Exception:  # pragma: no cover - dataset is optional
         dataset_count = 0
-    engines = available_engines()
+    engines = usable_engines()
     return {
         "app": "MetriGuard",
         "ruleset": {
@@ -42,9 +42,9 @@ def meta() -> dict:
             "version": ruleset.get("version", ""),
             "rule_count": len(ruleset.get("rules", [])),
         },
-        "engines": [{"key": k, "label": ENGINE_LABELS.get(k, str(v))} for k, v in engines.items()],
-        "default_engine": "gemini" if "gemini" in engines else (settings.ocr_engine if settings.ocr_engine in engines else "custom"),
-        "llm_enabled": settings.llm_enabled,
+        "engines": [{"key": k, "label": str(v) if k in CLOUD_ENGINES else ENGINE_LABELS.get(k, str(v))} for k, v in engines.items()],
+        "default_engine": next((k for k in CLOUD_ENGINES if k in engines), next(iter(engines), "")),
+        "llm_enabled": False,
         "dataset_count": dataset_count,
         "max_upload_mb": settings.max_upload_mb,
         "allowed_image_types": list(settings.allowed_image_types),

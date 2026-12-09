@@ -72,6 +72,8 @@ class Settings:
     provider: str = "custom_ml"
     model: str = "CustomML-FieldRetriever-v1"
     gemini_api_key: str = ""
+    groq_api_key: str = ""
+    groq_model: str = "qwen/qwen3.8-27b"
 
     # Uploads
     max_upload_mb: int = 10
@@ -116,6 +118,8 @@ def get_settings() -> Settings:
         provider=get_setting("PROVIDER", "custom_ml"),
         model=get_setting("MODEL", "CustomML-FieldRetriever-v1"),
         gemini_api_key=get_setting("GEMINI_API_KEY", ""),
+        groq_api_key=get_setting("GROQ_API_KEY", ""),
+        groq_model=get_setting("GROQ_MODEL", "qwen/qwen3.8-27b") or "qwen/qwen3.8-27b",
         max_upload_mb=_get_int("MAX_UPLOAD_MB", 10),
         allowed_image_types=types or ("jpg", "jpeg", "png"),
         ocr_min_confidence=_get_float("OCR_MIN_CONFIDENCE", 0.50),

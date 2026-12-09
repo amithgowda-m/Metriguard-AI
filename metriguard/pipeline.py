@@ -348,12 +348,26 @@ def run_inspection(
         return outcome
 
     # --- Perception ------------------------------------------------------- #
-    for upload in uploads:
+    def _safe(upload):
         try:
-            outcome.pages.append(_process_page(upload, ocr_engine, settings))
+            return _process_page(upload, ocr_engine, settings), None
         except Exception as exc:
             logger.exception("Failed to process %s", upload.filename)
-            outcome.warnings.append(f"'{upload.filename}' could not be processed: {exc}")
+            return None, f"'{upload.filename}' could not be processed: {exc}"
+
+    if getattr(ocr_engine, "parallel_safe", False) and len(uploads) > 1:
+        # Online engines are network-bound: read all photographs at once.
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=min(4, len(uploads))) as pool:
+            results = list(pool.map(_safe, uploads))
+    else:
+        results = [_safe(u) for u in uploads]
+    for page, warning in results:
+        if page is not None:
+            outcome.pages.append(page)
+        if warning:
+            outcome.warnings.append(warning)
 
     if not outcome.pages:
         outcome.warnings.append("None of the supplied images could be processed.")
@@ -387,7 +401,10 @@ def run_inspection(
         p for p in ocr_pages if p.category != ImageCategory.ECOMMERCE_LISTING.value
     ]
     _apply_vision_fields(outcome)
-    apply_custom_field_retriever(outcome.extraction, package_pages)
+    if not any(p.ocr.fields for p in outcome.pages):
+        # Local field model only for local OCR engines; online engines
+        # (Gemini, Groq) supply the fields themselves.
+        apply_custom_field_retriever(outcome.extraction, package_pages)
 
     if use_llm:
         package_text = "\n".join(p.text for p in package_pages)
@@ -589,7 +606,7 @@ def _apply_partial_illegibility(outcome: InspectionOutcome) -> None:
     outcome.warnings.append(
         f"Part of the label could not be read: about {share:.0%} of the recognised "
         "text is illegible, usually small or faded print. Failed checks were referred "
-        "for review. Photograph the fine print close up, or use the RapidOCR engine."
+        "for review. Photograph the fine print close up and analyse again."
     )
 
 

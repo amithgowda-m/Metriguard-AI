@@ -164,7 +164,7 @@ function Alerts({ d }: { d: Detail }) {
       {d.meta.reliability_gate_tripped && (
         <Alert tone="warning" title="Reliability gate engaged">
           The OCR text did not read as plausible label wording ({fmtPct((d.meta.reliability ?? 0) * 100)} plausibility). Failures were converted into review items
-          and the verdict set to Inconclusive. Retake the photographs in good light, flat and in focus, or use the pretrained OCR engine.
+          and the verdict set to Inconclusive. Retake the photographs in good light, flat and in focus.
         </Alert>
       )}
       {showCoverage && (
@@ -177,7 +177,7 @@ function Alerts({ d }: { d: Detail }) {
         <Alert tone="warning" title="Part of the label could not be read">
           About {fmtPct((d.meta.illegible_share ?? 0) * 100)} of the recognised text is illegible, usually small or faded print. Failed checks were
           referred for review rather than asserted, because a declaration reported as missing may be in the unreadable part. Photograph the fine
-          print close up, or analyse again with the RapidOCR engine.
+          print close up and analyse again.
         </Alert>
       )}
       {d.meta.warnings
