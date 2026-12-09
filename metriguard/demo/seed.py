@@ -214,5 +214,10 @@ def clear_demo_data() -> int:
             ).scalars()
         )
         for row in rows:
+            # Violations reference checks and OCR rows that are their siblings
+            # under the inspection; remove them first (see delete_inspection).
+            row.violations.clear()
+        session.flush()
+        for row in rows:
             session.delete(row)
         return len(rows)

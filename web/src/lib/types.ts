@@ -196,6 +196,8 @@ export interface InspectionDetail extends InspectionSummary {
   meta: {
     reliability: number | null;
     reliability_gate_tripped: boolean;
+    illegible_share?: number;
+    partial_illegibility?: boolean;
     corrections: [string, string][];
     warnings: string[];
     rationale: string[];

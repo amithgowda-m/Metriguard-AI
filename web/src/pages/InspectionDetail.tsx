@@ -160,7 +160,7 @@ function Alerts({ d }: { d: Detail }) {
   const absence = d.violations.filter((v) => (v.detected || "").toLowerCase().startsWith("not found"));
   const hasDeclPanel = d.images.some((i) => i.panel === "Declaration block");
   const showCoverage = absence.length > 0 && !d.meta.reliability_gate_tripped && d.images.some((i) => i.panel) && !hasDeclPanel;
-  if (!d.meta.reliability_gate_tripped && !showCoverage && !d.meta.warnings.length) return null;
+  if (!d.meta.reliability_gate_tripped && !d.meta.partial_illegibility && !showCoverage && !d.meta.warnings.length) return null;
   return (
     <div className="mt-4 space-y-3">
       {d.meta.reliability_gate_tripped && (
@@ -175,7 +175,16 @@ function Alerts({ d }: { d: Detail }) {
           the statutory declarations. Add the back or side panel before relying on them.
         </Alert>
       )}
-      {d.meta.warnings.filter((w) => !w.startsWith("[Reliability")).map((w) => <Alert key={w} tone="warning">{w}</Alert>)}
+      {d.meta.partial_illegibility && (
+        <Alert tone="warning" title="Part of the label could not be read">
+          About {fmtPct((d.meta.illegible_share ?? 0) * 100)} of the recognised text is illegible, usually small or faded print. Failed checks were
+          referred for review rather than asserted, because a declaration reported as missing may be in the unreadable part. Photograph the fine
+          print close up, or analyse again with the RapidOCR engine.
+        </Alert>
+      )}
+      {d.meta.warnings
+        .filter((w) => !w.startsWith("[Reliability") && !w.startsWith("Low OCR reliability") && !w.startsWith("Part of the label"))
+        .map((w) => <Alert key={w} tone="warning">{w}</Alert>)}
     </div>
   );
 }

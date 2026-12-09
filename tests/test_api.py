@@ -86,6 +86,7 @@ def test_full_inspection_workflow(client):
     assert d["location"] == "Test premises"
     assert d["violations"] and d["checks"] and d["images"]
     assert d["meta"]["reliability"] is not None
+    assert d["meta"]["partial_illegibility"] is False
 
     # Images and evidence crops are served.
     img = client.get(f"/api/inspections/{inspection_id}/images/{d['images'][0]['id']}")
@@ -148,3 +149,17 @@ def test_timestamps_carry_an_offset(client):
     login(client, "admin", "admin123")
     rows = client.get("/api/inspections").json()
     assert rows and rows[0]["created_at"].endswith("+00:00")
+
+
+def test_admin_can_clear_and_reseed_demo_data(client):
+    login(client, "admin", "admin123")
+    files, cats = _scenario_upload(client, "DEMO_2_MISSING")
+    inspection_id = client.post("/api/inspections/analyze", files=files, data={
+        "categories": cats, "engine": "custom", "demo_scenario": "DEMO_2_MISSING",
+    }).json()["id"]
+    vid = client.get(f"/api/inspections/{inspection_id}").json()["violations"][0]["id"]
+    client.post(f"/api/violations/{vid}/decision", json={"action": "confirm", "comment": "x"})
+
+    r = client.delete("/api/admin/demo")
+    assert r.status_code == 200 and r.json()["removed"] >= 1
+    assert client.get(f"/api/inspections/{inspection_id}").status_code == 404

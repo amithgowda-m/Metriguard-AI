@@ -237,6 +237,8 @@ def inspection_detail(inspection_id: int) -> dict | None:
             "meta": {
                 "reliability": meta.get("reliability"),
                 "reliability_gate_tripped": bool(meta.get("reliability_gate_tripped")),
+                "illegible_share": meta.get("illegible_share"),
+                "partial_illegibility": bool(meta.get("partial_illegibility")),
                 "corrections": meta.get("corrections", []),
                 "warnings": meta.get("warnings", []),
                 "rationale": meta.get("rationale", []),
